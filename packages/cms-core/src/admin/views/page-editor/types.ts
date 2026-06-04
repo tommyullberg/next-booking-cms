@@ -5,8 +5,26 @@ import { CMSTemplateOption } from "@cms/templates/types";
 import { AdminLanguage, SupportedLocale } from "@cms/constants/languages";
 import { DefaultLanguageUrlPrefix } from "@cms/types/settings";
 import { PageStatus } from "@cms/types/admin";
+import {
+  AdminPreferences,
+  FieldLayoutMode,
+  PageEditorFieldKey,
+  PageEditorFieldLayouts,
+} from "@cms/types/preferences";
 
 export type { PageStatus };
+export type {
+  AdminPreferences,
+  FieldLayoutMode,
+  PageEditorFieldKey,
+  PageEditorFieldLayouts,
+};
+export {
+  DEFAULT_PAGE_EDITOR_FIELD_LAYOUTS,
+  PAGE_EDITOR_FIELD_KEYS,
+  parsePageEditorFieldLayouts,
+  mergeAdminPreferences,
+} from "@cms/types/preferences";
 
 export interface PageEditorData {
   id: number | string;
@@ -54,6 +72,7 @@ export interface PageEditorViewProps {
   defaultLanguage?: SupportedLocale;
   defaultLanguageUrlPrefix?: DefaultLanguageUrlPrefix;
   adminLanguage?: AdminLanguage;
+  initialFieldLayouts?: Partial<PageEditorFieldLayouts>;
   onBack: () => void;
   onSave: (data: any) => Promise<void>;
 }

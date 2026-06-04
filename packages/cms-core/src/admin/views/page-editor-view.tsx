@@ -24,6 +24,7 @@ import {
   usePageEditorLanguages,
   usePageEditorSlugs,
   usePageEditorTranslations,
+  usePageEditorFieldLayouts,
 } from "./page-editor/hooks";
 import {
   PageEditorHeader,
@@ -52,6 +53,7 @@ export function PageEditorView({
   defaultLanguage: propDefaultLanguage = DEFAULT_SITE_LANGUAGE,
   defaultLanguageUrlPrefix: propDefaultLanguageUrlPrefix = DEFAULT_LANGUAGE_URL_PREFIX,
   adminLanguage = "en",
+  initialFieldLayouts,
   onBack,
   onSave,
 }: PageEditorViewProps) {
@@ -115,6 +117,11 @@ export function PageEditorView({
     page,
     defaultLanguage,
     siteLanguages,
+  });
+
+  // Multilingual field layout preferences (persisted per administrator)
+  const { fieldLayouts, setLayout } = usePageEditorFieldLayouts({
+    initialLayouts: initialFieldLayouts,
   });
 
   // Form field unique IDs for accessibility
@@ -371,6 +378,9 @@ export function PageEditorView({
                 primaryInputId={primaryInputId}
                 primaryLinkId={primaryLinkId}
                 defaultLanguage={defaultLanguage}
+                adminLanguage={adminLanguage}
+                fieldLayouts={fieldLayouts}
+                onLayoutChange={setLayout}
                 pageActiveLanguages={pageActiveLanguages}
                 secondaryActiveLocales={secondaryActiveLocales}
                 primaryTitle={primaryTitle}
@@ -393,6 +403,9 @@ export function PageEditorView({
                 isHomepage={isHomepage}
                 defaultLanguage={defaultLanguage}
                 defaultLanguageUrlPrefix={defaultLanguageUrlPrefix}
+                adminLanguage={adminLanguage}
+                fieldLayouts={fieldLayouts}
+                onLayoutChange={setLayout}
                 pageActiveLanguages={pageActiveLanguages}
                 slugMode={slugMode}
                 onSlugModeChange={handleSlugModeChange}
@@ -420,6 +433,8 @@ export function PageEditorView({
                 primaryMetaDescId={primaryMetaDescId}
                 defaultLanguage={defaultLanguage}
                 adminLanguage={adminLanguage}
+                fieldLayouts={fieldLayouts}
+                onLayoutChange={setLayout}
                 pageActiveLanguages={pageActiveLanguages}
                 secondaryActiveLocales={secondaryActiveLocales}
                 primaryMetaTitle={primaryMetaTitle}

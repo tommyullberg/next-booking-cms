@@ -46,6 +46,7 @@ import { AdminIntlProvider } from "@cms/i18n";
 import { useEditorStore } from "@cms/state/editor-store";
 import { CMSQueryProvider } from "@cms/booking/query-provider";
 import { ConfirmProvider } from "@cms/components/confirm";
+import { AdminPreferences, PageEditorFieldLayouts } from "@cms/types/preferences";
 
 export interface AdminAppProps {
   initialPages?: PageListItem[];
@@ -61,6 +62,8 @@ export interface AdminAppProps {
   initialMailTemplates?: MailTemplateItem[];
   initialSettings?: Partial<CmsSettingsData>;
   initialAdminLanguage?: AdminLanguage;
+  initialAdminPreferences?: AdminPreferences;
+  initialFieldLayouts?: Partial<PageEditorFieldLayouts>;
   availableTemplates?: CMSTemplateOption[];
   adminName?: string;
   frontendUrl?: string;
@@ -98,6 +101,8 @@ export function AdminApp({
   initialMailTemplates = [],
   initialSettings,
   initialAdminLanguage,
+  initialAdminPreferences,
+  initialFieldLayouts,
   availableTemplates,
   adminName = "Super Admin",
   frontendUrl = "/",
@@ -875,6 +880,7 @@ export function AdminApp({
             defaultLanguage={defaultLanguage}
             defaultLanguageUrlPrefix={defaultLanguageUrlPrefix}
             adminLanguage={adminLanguage}
+            initialFieldLayouts={initialFieldLayouts}
             availableTemplates={availableTemplates}
             onBack={() => setCurrentTab("pages")}
             onSave={handleSavePageInternal}
