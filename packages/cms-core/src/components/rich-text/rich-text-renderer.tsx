@@ -53,14 +53,13 @@ export function RichTextRenderer({
           ...restAttribs
         } = domNode.attribs || {};
 
-        // 1. Protocol-relative check (//malicious.com) -> disallow internal treatment
-        const isProtocolRelative = href?.startsWith("//");
-
-        // 2. Check for internal CMS link metadata (cannot be protocol-relative)
+        // 1. Check for internal CMS link metadata
         const isCmsInternalPage =
-          !isProtocolRelative &&
-          (restAttribs["data-cms-link-type"] === "page" ||
-            Boolean(restAttribs["data-page-id"]));
+          restAttribs["data-cms-link-type"] === "page" ||
+          Boolean(restAttribs["data-page-id"]);
+
+        // 2. Protocol-relative check (//malicious.com) -> disallow internal treatment
+        const isProtocolRelative = href?.startsWith("//");
 
         // 3. Root-relative internal link check
         const isRootRelative =
@@ -77,13 +76,23 @@ export function RichTextRenderer({
         );
 
         if (isCmsInternalPage || isRootRelative) {
-          // Render as Next.js Link. If href is missing or invalid, fall back safely to "#"
-          const safeInternalHref =
-            href && isSafeUrl(href) && !isProtocolRelative ? href : "#";
+          const isValidInternalHref = Boolean(
+            href &&
+              href !== "#" &&
+              href.trim() !== "" &&
+              !isProtocolRelative &&
+              isSafeUrl(href)
+          );
+
+          if (!isValidInternalHref) {
+            // Unresolved or invalid internal links must render as harmless non-clickable text.
+            // Never turn into external links and never use href="#" as placeholder destination.
+            return <span className={nodeClass}>{children}</span>;
+          }
 
           return (
             <Link
-              href={safeInternalHref}
+              href={href}
               className={nodeClass}
               data-cms-link-type={restAttribs["data-cms-link-type"]}
               data-page-id={restAttribs["data-page-id"]}

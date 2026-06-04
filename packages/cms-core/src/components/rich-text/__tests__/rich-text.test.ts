@@ -323,16 +323,45 @@ describe("Rich Text Editor & Renderer Foundation (Phase 1)", () => {
       assert.strictEqual(html.includes('target="_blank"'), false);
     });
 
-    it("should handle internal CMS metadata with missing or invalid href safely by falling back to '#'", () => {
+    it("should render internal CMS links with missing href as non-clickable text without href='#'", () => {
       const missingHrefInput =
-        '<p><a data-cms-link-type="page" data-page-id="1005" data-page-locale="en">Unresolved</a></p>';
+        '<p><a data-cms-link-type="page" data-page-id="1005" data-page-locale="en">Unresolved Page</a></p>';
       const html = renderToStaticMarkup(React.createElement(RichTextRenderer, { content: missingHrefInput }));
 
-      assert.ok(html.includes('href="#"'));
-      assert.ok(html.includes('data-cms-link-type="page"'));
-      assert.ok(html.includes('data-page-id="1005"'));
-      assert.ok(html.includes('data-page-locale="en"'));
-      assert.ok(html.includes("Unresolved"));
+      assert.strictEqual(html.includes('href="#"'), false);
+      assert.strictEqual(html.includes("<a"), false);
+      assert.ok(html.includes("<span>Unresolved Page</span>"));
+    });
+
+    it("should render internal CMS links with invalid or malicious href as non-clickable text", () => {
+      const invalidHrefInput =
+        '<p><a href="javascript:alert(1)" data-cms-link-type="page" data-page-id="1005">Invalid Link</a></p>';
+      const html = renderToStaticMarkup(React.createElement(RichTextRenderer, { content: invalidHrefInput }));
+
+      assert.strictEqual(html.includes('href='), false);
+      assert.strictEqual(html.includes("<a"), false);
+      assert.ok(html.includes("<span>Invalid Link</span>"));
+    });
+
+    it("should render internal CMS links with href='#' placeholder as non-clickable text", () => {
+      const hashHrefInput =
+        '<p><a href="#" data-cms-link-type="page" data-page-id="1005">Placeholder Link</a></p>';
+      const html = renderToStaticMarkup(React.createElement(RichTextRenderer, { content: hashHrefInput }));
+
+      assert.strictEqual(html.includes('href="#"'), false);
+      assert.strictEqual(html.includes("<a"), false);
+      assert.ok(html.includes("<span>Placeholder Link</span>"));
+    });
+
+    it("should render internal CMS links with protocol-relative href as non-clickable text without becoming external links", () => {
+      const protocolRelativeInternal =
+        '<p><a href="//evil.com/stugor" data-cms-link-type="page" data-page-id="1005">Spoofed Link</a></p>';
+      const html = renderToStaticMarkup(React.createElement(RichTextRenderer, { content: protocolRelativeInternal }));
+
+      assert.strictEqual(html.includes("<a"), false);
+      assert.strictEqual(html.includes("target="), false);
+      assert.strictEqual(html.includes('href='), false);
+      assert.ok(html.includes("<span>Spoofed Link</span>"));
     });
 
     it("should wrap output in scoped .cms-rich-text container", () => {
