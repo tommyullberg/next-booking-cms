@@ -5,11 +5,19 @@ import { useSession } from "next-auth/react";
 import { useCMSPage } from "./provider";
 import { useEditorStore } from "@cms/state/editor-store";
 import { CMSPageField } from "./types";
+import {
+  TextFieldVariant,
+  RichTextToolbarConfig,
+} from "@cms/components/rich-text/types";
+import { RichTextRenderer } from "@cms/components/rich-text/rich-text-renderer";
 
 export interface CMSTextFieldProps {
   nbr: number;
   as?: React.ElementType;
   className?: string;
+  variant?: TextFieldVariant;
+  toolbar?: RichTextToolbarConfig;
+  rows?: number;
   fallbackToPageTitle?: boolean;
   children?: (content: string, field: CMSPageField) => React.ReactNode;
 }
@@ -18,6 +26,9 @@ export function CMSTextField({
   nbr,
   as: Component = "div",
   className = "",
+  variant = "singleline",
+  toolbar = "standard",
+  rows,
   fallbackToPageTitle = false,
   children,
 }: CMSTextFieldProps) {
@@ -40,6 +51,9 @@ export function CMSTextField({
     return null;
   }
 
+  const effectiveVariant: TextFieldVariant =
+    variant ?? (field?.variant as TextFieldVariant) ?? "singleline";
+
   const handleClick = (e: React.MouseEvent) => {
     if (isEditing) {
       e.preventDefault();
@@ -60,7 +74,9 @@ export function CMSTextField({
         content: field?.content ?? content ?? "",
         translations: transMap,
         textType: field?.type ?? "plain",
-        rows: field?.rows ?? 3,
+        variant: effectiveVariant,
+        rows: rows ?? field?.rows ?? (effectiveVariant === "multiline" ? 5 : 3),
+        toolbar: toolbar ?? (field?.toolbar as RichTextToolbarConfig) ?? "standard",
         classNames: field?.class_names ?? "",
         locale,
       });
@@ -97,6 +113,17 @@ export function CMSTextField({
   ]
     .filter(Boolean)
     .join(" ");
+
+  if (effectiveVariant === "richtext") {
+    return (
+      <Component
+        onClick={isEditing ? handleClick : undefined}
+        className={combinedClasses || undefined}
+      >
+        <RichTextRenderer content={displayContent} />
+      </Component>
+    );
+  }
 
   return (
     <Component

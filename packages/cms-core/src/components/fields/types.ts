@@ -1,4 +1,5 @@
 import { GallerySettings } from "@cms/types/settings";
+import { TextFieldVariant, RichTextToolbarConfig } from "../rich-text/types";
 
 export interface CMSNavigationLink {
   id: string;
@@ -44,8 +45,11 @@ export interface CMSPageField {
   field_type: "TEXT" | "IMAGE" | "NAVIGATION" | "GALLERY";
   class_names?: string | null;
   content?: string | null;
+  // Text fields specific
   type?: string | null;
+  variant?: TextFieldVariant | null;
   rows?: number | null;
+  toolbar?: RichTextToolbarConfig | null;
   image_id?: string | null;
   image?: CMSImage | null;
   width?: number | null;
