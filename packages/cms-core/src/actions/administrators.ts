@@ -2,7 +2,13 @@ import { getServerSession } from "next-auth";
 import { authOptions } from "@cms/auth/auth-options";
 import { prisma } from "@cms/db";
 import { hashPassword } from "@cms/auth/password";
-import { AdminRole } from "@prisma/client";
+import { AdminRole, Prisma } from "@prisma/client";
+import {
+  AdminPreferences,
+  PageEditorFieldLayouts,
+  parsePageEditorFieldLayouts,
+  mergeAdminPreferences,
+} from "@cms/types/preferences";
 
 export interface AdministratorDto {
   id: string;
@@ -12,6 +18,7 @@ export interface AdministratorDto {
   mobile: string | null;
   role: AdminRole;
   locale: string;
+  preferences?: unknown;
   created_at: string;
   updated_at: string;
 }
@@ -365,4 +372,97 @@ export async function updateCurrentAdminLocaleAction(
   }
 
   return { success: true, locale: validLocale };
+}
+
+/**
+ * Retrieves the preferences of the currently authenticated administrator.
+ * Resolves the administrator strictly from the authenticated session.
+ */
+export async function getCurrentAdminPreferencesAction(): Promise<{
+  preferences: AdminPreferences;
+  fieldLayouts: PageEditorFieldLayouts;
+}> {
+  const session = await getServerSession(authOptions);
+  if (!session?.user) {
+    return {
+      preferences: {},
+      fieldLayouts: parsePageEditorFieldLayouts({}),
+    };
+  }
+
+  const userEmail = session.user.email ? session.user.email.toLowerCase().trim() : undefined;
+  const userId = session.user.id;
+
+  try {
+    const admin = await prisma.administrator.findFirst({
+      where: {
+        OR: [
+          ...(userId ? [{ id: userId }] : []),
+          ...(userEmail ? [{ email: userEmail }] : []),
+        ],
+      },
+      select: { preferences: true },
+    });
+
+    const preferences = (admin?.preferences as AdminPreferences) || {};
+    return {
+      preferences,
+      fieldLayouts: parsePageEditorFieldLayouts(preferences),
+    };
+  } catch (err) {
+    console.warn("[cms-core] Could not fetch administrator preferences from DB:", err);
+    return {
+      preferences: {},
+      fieldLayouts: parsePageEditorFieldLayouts({}),
+    };
+  }
+}
+
+/**
+ * Updates the preferences of the currently authenticated administrator.
+ * Validates input and deep-merges with existing preferences to preserve unrelated keys.
+ * Never trusts a client-provided administrator ID.
+ */
+export async function updateCurrentAdminPreferencesAction(
+  patch: Record<string, unknown>
+): Promise<{
+  success: boolean;
+  preferences: AdminPreferences;
+  fieldLayouts: PageEditorFieldLayouts;
+}> {
+  const session = await getServerSession(authOptions);
+  if (!session?.user) {
+    throw new Error("Unauthorized: Authentication required.");
+  }
+
+  const userEmail = session.user.email ? session.user.email.toLowerCase().trim() : undefined;
+  const userId = session.user.id;
+
+  const admin = await prisma.administrator.findFirst({
+    where: {
+      OR: [
+        ...(userId ? [{ id: userId }] : []),
+        ...(userEmail ? [{ email: userEmail }] : []),
+      ],
+    },
+  });
+
+  if (!admin) {
+    throw new Error("Administrator account not found.");
+  }
+
+  const merged = mergeAdminPreferences(admin.preferences, patch);
+
+  const updated = await prisma.administrator.update({
+    where: { id: admin.id },
+    data: { preferences: merged as Prisma.InputJsonValue },
+    select: { preferences: true },
+  });
+
+  const savedPreferences = (updated.preferences as AdminPreferences) || {};
+  return {
+    success: true,
+    preferences: savedPreferences,
+    fieldLayouts: parsePageEditorFieldLayouts(savedPreferences),
+  };
 }

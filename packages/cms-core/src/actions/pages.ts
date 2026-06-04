@@ -710,7 +710,8 @@ export async function loadAdminInitialData() {
   const { getBookingObjectsAction } = await import("./booking-objects");
   const { getBookingOptionalsAction } = await import("./optionals");
   const { getAmenitiesAction } = await import("./amenities");
-  const { getCurrentAdminLocaleAction } = await import("./administrators");
+  const { getCurrentAdminLocaleAction, getCurrentAdminPreferencesAction } = await import("./administrators");
+  const { parsePageEditorFieldLayouts } = await import("@cms/types/preferences");
 
   const [
     pages,
@@ -726,6 +727,7 @@ export async function loadAdminInitialData() {
     optionals,
     amenities,
     adminLocale,
+    adminPrefs,
   ] = await Promise.all([
     getPagesAction().catch((err) => {
       console.error("[cms-core] getPagesAction failed:", err);
@@ -781,6 +783,10 @@ export async function loadAdminInitialData() {
       return [];
     }),
     getCurrentAdminLocaleAction().catch(() => "en" as const),
+    getCurrentAdminPreferencesAction().catch(() => ({
+      preferences: {},
+      fieldLayouts: parsePageEditorFieldLayouts({}),
+    })),
   ]);
 
   return {
@@ -797,5 +803,7 @@ export async function loadAdminInitialData() {
     optionals,
     amenities,
     adminLocale,
+    adminPreferences: adminPrefs.preferences,
+    pageEditorFieldLayouts: adminPrefs.fieldLayouts,
   };
 }

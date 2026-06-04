@@ -6,7 +6,7 @@ const connectionString =
   process.env.DATABASE_URL ||
   "postgresql://nextbooking:nextbooking_secret@localhost:5432/nextbooking_cms?schema=public";
 
-const PRISMA_SCHEMA_VERSION = "2026-10-30-gallery-and-subfolders";
+const PRISMA_SCHEMA_VERSION = "2026-11-14-admin-preferences";
 const globalForPrisma = globalThis as unknown as {
   prisma?: PrismaClient;
   prismaSchemaVersion?: string;
