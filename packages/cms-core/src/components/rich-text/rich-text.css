@@ -1,0 +1,211 @@
+/**
+ * Scoped Rich Text Typography Styles
+ * Strictly scoped under .cms-rich-text. Never pollutes global HTML element styles.
+ */
+
+.cms-rich-text {
+  color: hsl(var(--foreground, 0 0% 9%));
+  line-height: 1.625rem;
+  font-size: 1rem;
+  word-break: break-word;
+}
+
+.cms-rich-text > *:first-child {
+  margin-top: 0 !important;
+}
+
+.cms-rich-text > *:last-child {
+  margin-bottom: 0 !important;
+}
+
+/* Headings (h2, h3, h4 only - h1 is strictly prohibited in rich text) */
+.cms-rich-text h2 {
+  font-size: 1.5rem;
+  line-height: 2rem;
+  font-weight: 700;
+  margin-top: 1.5rem;
+  margin-bottom: 0.75rem;
+  color: inherit;
+}
+
+.cms-rich-text h3 {
+  font-size: 1.25rem;
+  line-height: 1.75rem;
+  font-weight: 600;
+  margin-top: 1.25rem;
+  margin-bottom: 0.5rem;
+  color: inherit;
+}
+
+.cms-rich-text h4 {
+  font-size: 1.125rem;
+  line-height: 1.5rem;
+  font-weight: 600;
+  margin-top: 1rem;
+  margin-bottom: 0.5rem;
+  color: inherit;
+}
+
+/* Paragraphs */
+.cms-rich-text p {
+  margin-top: 0.75rem;
+  margin-bottom: 0.75rem;
+  line-height: 1.625rem;
+}
+
+.cms-rich-text p:empty::before {
+  content: "";
+  display: inline-block;
+}
+
+/* Lists */
+.cms-rich-text ul {
+  list-style-type: disc;
+  margin-top: 0.75rem;
+  margin-bottom: 0.75rem;
+  padding-left: 1.5rem;
+}
+
+.cms-rich-text ol {
+  list-style-type: decimal;
+  margin-top: 0.75rem;
+  margin-bottom: 0.75rem;
+  padding-left: 1.5rem;
+}
+
+.cms-rich-text li {
+  margin-top: 0.25rem;
+  margin-bottom: 0.25rem;
+  line-height: 1.5rem;
+}
+
+.cms-rich-text li > p {
+  margin-top: 0;
+  margin-bottom: 0;
+}
+
+/* Blockquote */
+.cms-rich-text blockquote {
+  border-left: 3px solid #cbd5e1;
+  padding-left: 1rem;
+  margin-top: 1rem;
+  margin-bottom: 1rem;
+  font-style: italic;
+  color: #475569;
+}
+
+/* Horizontal Rule */
+.cms-rich-text hr {
+  border: none;
+  border-top: 1px solid #e2e8f0;
+  margin-top: 1.5rem;
+  margin-bottom: 1.5rem;
+}
+
+/* Links */
+.cms-rich-text a {
+  color: #0284c7;
+  text-decoration: underline;
+  text-underline-offset: 3px;
+  font-weight: 500;
+  transition: color 0.15s ease;
+}
+
+.cms-rich-text a:hover {
+  color: #0369a1;
+}
+
+/* Formatting inline marks */
+.cms-rich-text strong,
+.cms-rich-text b {
+  font-weight: 700;
+}
+
+.cms-rich-text em,
+.cms-rich-text i {
+  font-style: italic;
+}
+
+.cms-rich-text u {
+  text-decoration: underline;
+  text-underline-offset: 2px;
+}
+
+.cms-rich-text s,
+.cms-rich-text strike {
+  text-decoration: line-through;
+}
+
+.cms-rich-text code {
+  font-family: ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace;
+  font-size: 0.875rem;
+  padding: 0.125rem 0.375rem;
+  border-radius: 0.25rem;
+  background-color: #f1f5f9;
+  color: #0f172a;
+}
+
+/* ==========================================================================
+   Dark Theme (Public & Admin)
+   ========================================================================== */
+
+:where(.dark, .dark *) .cms-rich-text {
+  color: hsl(var(--foreground, 210 40% 98%));
+}
+
+:where(.dark, .dark *) .cms-rich-text blockquote {
+  border-left-color: #334155;
+  color: #94a3b8;
+}
+
+:where(.dark, .dark *) .cms-rich-text hr {
+  border-top-color: #1e293b;
+}
+
+:where(.dark, .dark *) .cms-rich-text a {
+  color: #38bdf8;
+}
+
+:where(.dark, .dark *) .cms-rich-text a:hover {
+  color: #7dd3fc;
+}
+
+:where(.dark, .dark *) .cms-rich-text code {
+  background-color: #1e293b;
+  color: #f8fafc;
+}
+
+/* ==========================================================================
+   Admin / Editor Dark Theme Overrides
+   ========================================================================== */
+
+.cms-rich-text-admin {
+  color: #e2e8f0;
+}
+
+.cms-rich-text-admin blockquote {
+  border-left-color: #0284c7;
+  color: #94a3b8;
+  background-color: rgba(15, 23, 42, 0.4);
+  padding-top: 0.25rem;
+  padding-bottom: 0.25rem;
+  border-radius: 0 0.25rem 0.25rem 0;
+}
+
+.cms-rich-text-admin hr {
+  border-top-color: #334155;
+}
+
+.cms-rich-text-admin a {
+  color: #38bdf8;
+}
+
+.cms-rich-text-admin a:hover {
+  color: #7dd3fc;
+}
+
+.cms-rich-text-admin code {
+  background-color: rgba(15, 23, 42, 0.8);
+  color: #38bdf8;
+  border: 1px solid #1e293b;
+}
