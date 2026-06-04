@@ -62,6 +62,8 @@ import {
   deleteAdministratorAction,
   updateCurrentAdminLocaleAction,
   getCurrentAdminLocaleAction,
+  getCurrentAdminPreferencesAction,
+  updateCurrentAdminPreferencesAction,
 } from "@cms/actions/administrators";
 import {
   getLandlordsAction,
@@ -413,6 +415,18 @@ export async function handleCmsApiRoute(
         );
       }
     }
+    if (path === "administrators/preferences") {
+      try {
+        const body = await req.json();
+        const result = await updateCurrentAdminPreferencesAction(body);
+        return NextResponse.json(result);
+      } catch (err: any) {
+        return NextResponse.json(
+          { error: err?.message || "Failed to update administrator preferences" },
+          { status: 400 }
+        );
+      }
+    }
     if (path === "administrators") {
       try {
         const body = await req.json();
@@ -682,6 +696,17 @@ export async function handleCmsApiRoute(
     if (path === "administrators/locale") {
       const locale = await getCurrentAdminLocaleAction();
       return NextResponse.json({ locale }, { headers: NO_CACHE_HEADERS });
+    }
+    if (path === "administrators/preferences") {
+      try {
+        const result = await getCurrentAdminPreferencesAction();
+        return NextResponse.json(result, { headers: NO_CACHE_HEADERS });
+      } catch (err: any) {
+        return NextResponse.json(
+          { error: err?.message || "Failed to fetch administrator preferences" },
+          { status: 400, headers: NO_CACHE_HEADERS }
+        );
+      }
     }
     if (path === "administrators") {
       const admins = await getAdministratorsAction();

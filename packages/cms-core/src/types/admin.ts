@@ -22,3 +22,5 @@ export type AdminTab =
 
 export type PageStatus = "NEW" | "PUBLISHED" | "ARCHIVED";
 
+export * from "./preferences";
+

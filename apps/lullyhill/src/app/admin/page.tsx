@@ -27,6 +27,8 @@ export default async function AdminPage() {
     optionals,
     amenities,
     adminLocale,
+    adminPreferences,
+    pageEditorFieldLayouts,
   } = await loadAdminInitialData();
 
   const effectiveLocale =
@@ -51,6 +53,8 @@ export default async function AdminPage() {
       initialMailTemplates={mailTemplates as any}
       initialSettings={settings}
       initialAdminLanguage={effectiveLocale}
+      initialAdminPreferences={adminPreferences}
+      initialFieldLayouts={pageEditorFieldLayouts}
       availableTemplates={CMS_PAGE_TEMPLATE_OPTIONS}
       adminName={session.user.name || session.user.email || "Admin"}
       frontendUrl="/"
