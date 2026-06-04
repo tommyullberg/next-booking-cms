@@ -105,17 +105,7 @@ export function sanitizeRichTextHtml(rawHtml?: string | null): string {
   const sanitized = DOMPurify.sanitize(rawHtml, {
     ALLOWED_TAGS: [...ALLOWED_RICH_TEXT_TAGS],
     ALLOWED_ATTR: [...ALLOWED_RICH_TEXT_ATTR],
-    ALLOW_DATA_ATTR: true, // Needed for data-page-id etc.
-    ADD_ATTR: [
-      "data-cms-link-type",
-      "data-page-id",
-      "data-page-locale",
-      "target",
-      "rel",
-    ],
-    // Remove unsafe protocols like javascript: or data:
-    ALLOWED_URI_REGEXP:
-      /^(?:(?:(?:https?|mailto|tel):)|(?:\/[^/\\])|(?:#[^/\\])|(?:\?[^/\\]))/i,
+    ALLOW_DATA_ATTR: false, // Disallow arbitrary data-* attributes; only explicitly listed CMS data attributes in ALLOWED_RICH_TEXT_ATTR are permitted
   });
 
   return typeof sanitized === "string" ? sanitized : "";

@@ -26,8 +26,8 @@ export function CMSTextField({
   nbr,
   as: Component = "div",
   className = "",
-  variant = "singleline",
-  toolbar = "standard",
+  variant,
+  toolbar,
   rows,
   fallbackToPageTitle = false,
   children,
@@ -51,8 +51,14 @@ export function CMSTextField({
     return null;
   }
 
+  // Consistent resolution of variant, toolbar, and rows: template props take precedence,
+  // falling back to field-level metadata if present, then to standard defaults.
   const effectiveVariant: TextFieldVariant =
     variant ?? (field?.variant as TextFieldVariant) ?? "singleline";
+  const effectiveToolbar: RichTextToolbarConfig =
+    toolbar ?? (field?.toolbar as RichTextToolbarConfig) ?? "standard";
+  const effectiveRows: number =
+    rows ?? field?.rows ?? (effectiveVariant === "multiline" ? 3 : 1);
 
   const handleClick = (e: React.MouseEvent) => {
     if (isEditing) {
@@ -75,8 +81,8 @@ export function CMSTextField({
         translations: transMap,
         textType: field?.type ?? "plain",
         variant: effectiveVariant,
-        rows: rows ?? field?.rows ?? (effectiveVariant === "multiline" ? 5 : 3),
-        toolbar: toolbar ?? (field?.toolbar as RichTextToolbarConfig) ?? "standard",
+        rows: effectiveRows,
+        toolbar: effectiveToolbar,
         classNames: field?.class_names ?? "",
         locale,
       });
@@ -89,6 +95,32 @@ export function CMSTextField({
     : `[Empty text field #${nbr}]`;
   const displayContent = content || (isEditing ? emptyPlaceholder : "");
 
+  const combinedClasses = [
+    field?.class_names,
+    className,
+    isEditing
+      ? "cursor-pointer outline-dashed outline-2 outline-sky-500 rounded p-1 hover:bg-sky-500/10"
+      : "",
+  ]
+    .filter(Boolean)
+    .join(" ");
+
+  // Security & rendering policy:
+  // Richtext fields contain HTML and must ALWAYS route through RichTextRenderer
+  // to ensure HTML sanitization, secure link rendering (rel="noopener noreferrer"),
+  // and scoped typography (.cms-rich-text). Custom children cannot bypass RichTextRenderer.
+  if (effectiveVariant === "richtext") {
+    return (
+      <Component
+        onClick={isEditing ? handleClick : undefined}
+        className={combinedClasses || undefined}
+      >
+        <RichTextRenderer content={displayContent} />
+      </Component>
+    );
+  }
+
+  // For singleline and multiline fields, preserve legitimate existing custom children use cases
   if (typeof children === "function" && field) {
     return (
       <div
@@ -101,27 +133,6 @@ export function CMSTextField({
       >
         {children(displayContent, field)}
       </div>
-    );
-  }
-
-  const combinedClasses = [
-    field?.class_names,
-    className,
-    isEditing
-      ? "cursor-pointer outline-dashed outline-2 outline-sky-500 rounded p-1 hover:bg-sky-500/10"
-      : "",
-  ]
-    .filter(Boolean)
-    .join(" ");
-
-  if (effectiveVariant === "richtext") {
-    return (
-      <Component
-        onClick={isEditing ? handleClick : undefined}
-        className={combinedClasses || undefined}
-      >
-        <RichTextRenderer content={displayContent} />
-      </Component>
     );
   }
 

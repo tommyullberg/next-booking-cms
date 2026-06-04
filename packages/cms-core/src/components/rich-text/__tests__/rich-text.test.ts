@@ -1,3 +1,5 @@
+import React from "react";
+import { renderToStaticMarkup } from "react-dom/server";
 import { describe, it } from "node:test";
 import assert from "node:assert/strict";
 import {
@@ -10,6 +12,7 @@ import {
   ALLOWED_RICH_TEXT_TAGS,
   ALLOWED_RICH_TEXT_ATTR,
 } from "../sanitizer";
+import { RichTextRenderer } from "../rich-text-renderer";
 
 describe("Rich Text Editor & Renderer Foundation (Phase 1)", () => {
   describe("1. Toolbar Presets & Action Resolution", () => {
@@ -187,15 +190,19 @@ describe("Rich Text Editor & Renderer Foundation (Phase 1)", () => {
       assert.strictEqual(sanitized.includes("onmouseover"), false);
     });
 
-    it("should preserve internal CMS link metadata attributes", () => {
-      const internalLinkHtml =
-        '<a href="/stugor" data-cms-link-type="page" data-page-id="1002" data-page-locale="sv">Våra stugor</a>';
-      const sanitized = sanitizeRichTextHtml(internalLinkHtml);
+    it("should preserve internal CMS link metadata attributes while stripping arbitrary data-* attributes", () => {
+      const htmlWithDataAttrs =
+        '<a href="/stugor" data-cms-link-type="page" data-page-id="1002" data-page-locale="sv" data-custom="strip-me" data-evil="malicious">Våra stugor</a><p data-tracker="xyz">Text</p>';
+      const sanitized = sanitizeRichTextHtml(htmlWithDataAttrs);
 
       assert.ok(sanitized.includes('data-cms-link-type="page"'));
       assert.ok(sanitized.includes('data-page-id="1002"'));
       assert.ok(sanitized.includes('data-page-locale="sv"'));
       assert.ok(sanitized.includes('href="/stugor"'));
+      // Arbitrary data attributes must be strictly stripped
+      assert.strictEqual(sanitized.includes("data-custom"), false);
+      assert.strictEqual(sanitized.includes("data-evil"), false);
+      assert.strictEqual(sanitized.includes("data-tracker"), false);
     });
 
     it("should strip javascript: URLs from anchor href attributes", () => {
@@ -240,6 +247,99 @@ describe("Rich Text Editor & Renderer Foundation (Phase 1)", () => {
       assert.ok(attrs.has("href"));
       assert.ok(attrs.has("target"));
       assert.ok(attrs.has("rel"));
+    });
+  });
+
+  describe("5. RichTextRenderer Node & Link Resolution Rules", () => {
+    it("should render external HTTPS links with target='_blank' and forced rel='noopener noreferrer'", () => {
+      const input = '<p>Check <a href="https://example.com">Example</a></p>';
+      const html = renderToStaticMarkup(React.createElement(RichTextRenderer, { content: input }));
+
+      assert.ok(html.includes('href="https://example.com"'));
+      assert.ok(html.includes('target="_blank"'));
+      assert.ok(html.includes('rel="noopener noreferrer"'));
+    });
+
+    it("should never trust stored rel and strictly enforce rel='noopener noreferrer' when target is _blank", () => {
+      const maliciousRel =
+        '<p><a href="https://evil.com" target="_blank" rel="opener">Link</a></p>';
+      const html = renderToStaticMarkup(React.createElement(RichTextRenderer, { content: maliciousRel }));
+
+      assert.ok(html.includes('rel="noopener noreferrer"'));
+      assert.strictEqual(html.includes('opener"'), false);
+    });
+
+    it("should allow target='_self' for external links if explicitly specified without forcing target='_blank'", () => {
+      const selfLink =
+        '<p><a href="https://example.com" target="_self">Self Link</a></p>';
+      const html = renderToStaticMarkup(React.createElement(RichTextRenderer, { content: selfLink }));
+
+      assert.ok(html.includes('target="_self"'));
+      assert.strictEqual(html.includes('target="_blank"'), false);
+    });
+
+    it("should render mailto links as normal anchors without target='_blank'", () => {
+      const mailtoInput = '<p><a href="mailto:info@nextbooking.se">Contact</a></p>';
+      const html = renderToStaticMarkup(React.createElement(RichTextRenderer, { content: mailtoInput }));
+
+      assert.ok(html.includes('href="mailto:info@nextbooking.se"'));
+      assert.strictEqual(html.includes('target="_blank"'), false);
+    });
+
+    it("should render tel links as normal anchors without target='_blank'", () => {
+      const telInput = '<p><a href="tel:+46701234567">Call us</a></p>';
+      const html = renderToStaticMarkup(React.createElement(RichTextRenderer, { content: telInput }));
+
+      assert.ok(html.includes('href="tel:+46701234567"'));
+      assert.strictEqual(html.includes('target="_blank"'), false);
+    });
+
+    it("should reject protocol-relative URLs (//evil.com) and render as inert text span", () => {
+      const protocolRelative = '<p><a href="//evil.com/phishing">Phishing</a></p>';
+      const html = renderToStaticMarkup(React.createElement(RichTextRenderer, { content: protocolRelative }));
+
+      assert.strictEqual(html.includes('<a href="//evil.com'), false);
+      assert.ok(html.includes("Phishing"));
+      assert.ok(html.includes("<span>Phishing</span>"));
+    });
+
+    it("should reject unsafe URLs (javascript:) and render as inert text span", () => {
+      const unsafeInput = '<p><a href="javascript:alert(1)">Exploit</a></p>';
+      const html = renderToStaticMarkup(React.createElement(RichTextRenderer, { content: unsafeInput }));
+
+      assert.strictEqual(html.includes('href="javascript:'), false);
+      assert.ok(html.includes("Exploit"));
+    });
+
+    it("should render internal CMS links with metadata via Next.js Link", () => {
+      const internalInput =
+        '<p><a href="/stugor" data-cms-link-type="page" data-page-id="1002" data-page-locale="sv">Våra stugor</a></p>';
+      const html = renderToStaticMarkup(React.createElement(RichTextRenderer, { content: internalInput }));
+
+      assert.ok(html.includes('href="/stugor"'));
+      assert.ok(html.includes('data-cms-link-type="page"'));
+      assert.ok(html.includes('data-page-id="1002"'));
+      assert.ok(html.includes('data-page-locale="sv"'));
+      assert.strictEqual(html.includes('target="_blank"'), false);
+    });
+
+    it("should handle internal CMS metadata with missing or invalid href safely by falling back to '#'", () => {
+      const missingHrefInput =
+        '<p><a data-cms-link-type="page" data-page-id="1005" data-page-locale="en">Unresolved</a></p>';
+      const html = renderToStaticMarkup(React.createElement(RichTextRenderer, { content: missingHrefInput }));
+
+      assert.ok(html.includes('href="#"'));
+      assert.ok(html.includes('data-cms-link-type="page"'));
+      assert.ok(html.includes('data-page-id="1005"'));
+      assert.ok(html.includes('data-page-locale="en"'));
+      assert.ok(html.includes("Unresolved"));
+    });
+
+    it("should wrap output in scoped .cms-rich-text container", () => {
+      const input = "<p>Standard body text</p>";
+      const html = renderToStaticMarkup(React.createElement(RichTextRenderer, { content: input }));
+
+      assert.ok(html.includes('class="cms-rich-text"'));
     });
   });
 });

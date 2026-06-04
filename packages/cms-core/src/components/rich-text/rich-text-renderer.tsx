@@ -53,13 +53,14 @@ export function RichTextRenderer({
           ...restAttribs
         } = domNode.attribs || {};
 
-        // 1. Check for internal CMS link metadata
-        const isCmsInternalPage =
-          restAttribs["data-cms-link-type"] === "page" ||
-          Boolean(restAttribs["data-page-id"]);
-
-        // 2. Protocol-relative check (//malicious.com) -> disallow internal treatment
+        // 1. Protocol-relative check (//malicious.com) -> disallow internal treatment
         const isProtocolRelative = href?.startsWith("//");
+
+        // 2. Check for internal CMS link metadata (cannot be protocol-relative)
+        const isCmsInternalPage =
+          !isProtocolRelative &&
+          (restAttribs["data-cms-link-type"] === "page" ||
+            Boolean(restAttribs["data-page-id"]));
 
         // 3. Root-relative internal link check
         const isRootRelative =
@@ -76,10 +77,13 @@ export function RichTextRenderer({
         );
 
         if (isCmsInternalPage || isRootRelative) {
-          // Render as Next.js Link
+          // Render as Next.js Link. If href is missing or invalid, fall back safely to "#"
+          const safeInternalHref =
+            href && isSafeUrl(href) && !isProtocolRelative ? href : "#";
+
           return (
             <Link
-              href={href || "#"}
+              href={safeInternalHref}
               className={nodeClass}
               data-cms-link-type={restAttribs["data-cms-link-type"]}
               data-page-id={restAttribs["data-page-id"]}
@@ -104,11 +108,17 @@ export function RichTextRenderer({
           return <span className={nodeClass}>{children}</span>;
         }
 
+        // Crucial security requirement: Never trust stored rel attribute for external links.
+        // External links opening in a new tab must always use rel="noopener noreferrer".
+        const effectiveTarget = target === "_self" ? "_self" : "_blank";
+        const effectiveRel =
+          effectiveTarget === "_blank" ? "noopener noreferrer" : undefined;
+
         return (
           <a
             href={href}
-            target={target || "_blank"}
-            rel={rel || "noopener noreferrer"}
+            target={effectiveTarget}
+            rel={effectiveRel}
             className={nodeClass}
           >
             {children}
