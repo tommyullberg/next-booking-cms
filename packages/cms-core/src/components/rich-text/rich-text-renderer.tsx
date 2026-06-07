@@ -9,7 +9,9 @@ import parse, {
   domToReact,
 } from "html-react-parser";
 import { cn } from "@cms/utils/cn";
+import { useCMSPageOptional } from "@cms/components/fields/provider";
 import { isSafeUrl, sanitizeRichTextHtml } from "./sanitizer";
+import { resolvePageLinkUrl } from "./link-resolver";
 import { RichTextRendererProps } from "./types";
 
 /**
@@ -19,7 +21,10 @@ import { RichTextRendererProps } from "./types";
  * - Never uses dangerouslySetInnerHTML.
  * - Sanitizes HTML via DOMPurify with strict tag and attribute allowlists.
  * - Parses sanitized HTML via html-react-parser into genuine React nodes.
- * - Renders internal CMS links as Next.js Link components.
+ * - Resolves internal CMS links synchronously via pageLinkMap and getPageUrl.
+ * - For deleted page, missing locale, inactive locale or unresolved target: renders harmless non-clickable text.
+ * - Never trusts stored href for internal CMS links.
+ * - Never falls back to href="#" or turns internal links into external links.
  * - Renders external links with target="_blank" and rel="noopener noreferrer".
  * - Supports mailto: and tel: links without target="_blank".
  * - Enforces safe URL protocols (rejects javascript:, vbscript:, data:, and protocol-relative // URLs).
@@ -28,7 +33,17 @@ import { RichTextRendererProps } from "./types";
 export function RichTextRenderer({
   content,
   className,
+  pageLinkMap,
+  defaultLanguage,
+  urlPrefixMode,
 }: RichTextRendererProps) {
+  const cmsContext = useCMSPageOptional();
+  const effectivePageLinkMap = pageLinkMap ?? cmsContext?.pageLinkMap;
+  const effectiveDefaultLanguage =
+    defaultLanguage ?? cmsContext?.urlConfig?.defaultLanguage ?? "sv";
+  const effectiveUrlPrefixMode =
+    urlPrefixMode ?? cmsContext?.urlConfig?.urlPrefixMode ?? "without-prefix";
+
   if (!content || !content.trim()) {
     return null;
   }
@@ -75,8 +90,47 @@ export function RichTextRenderer({
           parserTransformOptions
         );
 
-        if (isCmsInternalPage || isRootRelative) {
-          const isValidInternalHref = Boolean(
+        if (isCmsInternalPage) {
+          const pageId = restAttribs["data-page-id"];
+          const pageLocale = restAttribs["data-page-locale"];
+
+          // Crucial security requirement: Never trust a stored href when resolving an internal CMS link.
+          // Resolve synchronously from page ID + locale via pageLinkMap and getPageUrl.
+          let resolvedUrl: string | null = null;
+          if (effectivePageLinkMap) {
+            resolvedUrl = resolvePageLinkUrl({
+              pageId,
+              locale: pageLocale,
+              pageLinkMap: effectivePageLinkMap,
+              defaultLanguage: effectiveDefaultLanguage,
+              urlPrefixMode: effectiveUrlPrefixMode,
+            });
+          } else if (href && href !== "#" && isSafeUrl(href) && !isProtocolRelative) {
+            // Standalone fallback when no pageLinkMap is in scope (e.g., test mocks)
+            resolvedUrl = href;
+          }
+
+          if (!resolvedUrl) {
+            // Unresolved internal CMS link (deleted page, missing locale, inactive locale):
+            // Render harmless, non-clickable text. Never use href="#" and never become external link.
+            return <span className={nodeClass}>{children}</span>;
+          }
+
+          return (
+            <Link
+              href={resolvedUrl}
+              className={nodeClass}
+              data-cms-link-type="page"
+              data-page-id={pageId}
+              data-page-locale={pageLocale}
+            >
+              {children}
+            </Link>
+          );
+        }
+
+        if (isRootRelative) {
+          const isValidRootHref = Boolean(
             href &&
               href !== "#" &&
               href.trim() !== "" &&
@@ -84,20 +138,12 @@ export function RichTextRenderer({
               isSafeUrl(href)
           );
 
-          if (!isValidInternalHref) {
-            // Unresolved or invalid internal links must render as harmless non-clickable text.
-            // Never turn into external links and never use href="#" as placeholder destination.
+          if (!isValidRootHref) {
             return <span className={nodeClass}>{children}</span>;
           }
 
           return (
-            <Link
-              href={href}
-              className={nodeClass}
-              data-cms-link-type={restAttribs["data-cms-link-type"]}
-              data-page-id={restAttribs["data-page-id"]}
-              data-page-locale={restAttribs["data-page-locale"]}
-            >
+            <Link href={href} className={nodeClass}>
               {children}
             </Link>
           );

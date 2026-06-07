@@ -20,6 +20,7 @@ import {
   parsePublicRoutePath,
 } from "@cms/utils/url";
 import { DefaultLanguageUrlPrefix } from "@cms/types/settings";
+import { PageLinkItem, PageLinkMap } from "@cms/components/rich-text/link-types";
 
 export { HOMEPAGE_ID };
 
@@ -83,6 +84,53 @@ export async function getPagesAction() {
       },
     },
   });
+}
+
+/**
+ * Loads a synchronous link map containing all CMS pages and their active locales,
+ * used by CMSPageProvider and RichTextRenderer for synchronous, client-side internal URL resolution.
+ * Fetches page and locale information in a single query to eliminate N+1 queries.
+ */
+export async function getPageLinkMapAction(): Promise<PageLinkMap> {
+  const pages = await prisma.page.findMany({
+    select: {
+      id: true,
+      slug: true,
+      slug_mode: true,
+      active_languages: true,
+      status: true,
+      page_title: true,
+      link_description: true,
+      translations: {
+        select: {
+          locale: true,
+          slug: true,
+          page_title: true,
+          link_description: true,
+        },
+      },
+    },
+    orderBy: [{ sort_order: "asc" }, { id: "asc" }],
+  });
+
+  const map: PageLinkMap = {};
+  for (const p of pages) {
+    const item: PageLinkItem = {
+      id: p.id,
+      slug: p.slug,
+      slug_mode: p.slug_mode,
+      active_languages: Array.isArray(p.active_languages)
+        ? (p.active_languages as string[])
+        : [],
+      status: p.status,
+      page_title: p.page_title,
+      link_description: p.link_description,
+      translations: p.translations,
+    };
+    map[p.id] = item;
+    map[String(p.id)] = item;
+  }
+  return map;
 }
 
 export async function getPageByIdAction(id: number | string) {
@@ -327,12 +375,15 @@ export async function resolvePageBySlugOrIdAction(
     activeLanguages,
   });
 
-  const navigationSections = await getPublicNavigationSectionsAction({
-    isAdmin,
-    locale: parsedRoute.locale,
-    defaultLanguage,
-    urlPrefixMode,
-  });
+  const [navigationSections, pageLinkMap] = await Promise.all([
+    getPublicNavigationSectionsAction({
+      isAdmin,
+      locale: parsedRoute.locale,
+      defaultLanguage,
+      urlPrefixMode,
+    }),
+    getPageLinkMapAction().catch(() => ({})),
+  ]);
 
   const checkAccess = (
     p: Awaited<ReturnType<typeof getPageByIdAction>>,
@@ -369,6 +420,7 @@ export async function resolvePageBySlugOrIdAction(
           navigation_sections: navigationSections,
           gallery_settings: cmsSettings?.gallerySettings,
           current_locale: parsedRoute.locale,
+          page_link_map: pageLinkMap,
         },
         shouldRedirectToRoot: shouldRedirect,
         isHiddenFromVisitor: false,
@@ -728,6 +780,7 @@ export async function loadAdminInitialData() {
     amenities,
     adminLocale,
     adminPrefs,
+    pageLinkMap,
   ] = await Promise.all([
     getPagesAction().catch((err) => {
       console.error("[cms-core] getPagesAction failed:", err);
@@ -787,6 +840,10 @@ export async function loadAdminInitialData() {
       preferences: {},
       fieldLayouts: parsePageEditorFieldLayouts({}),
     })),
+    getPageLinkMapAction().catch((err) => {
+      console.error("[cms-core] getPageLinkMapAction failed:", err);
+      return {};
+    }),
   ]);
 
   return {
@@ -805,5 +862,6 @@ export async function loadAdminInitialData() {
     adminLocale,
     adminPreferences: adminPrefs.preferences,
     pageEditorFieldLayouts: adminPrefs.fieldLayouts,
+    pageLinkMap,
   };
 }

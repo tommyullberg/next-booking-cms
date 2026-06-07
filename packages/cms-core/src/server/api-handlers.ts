@@ -38,6 +38,7 @@ import {
   savePageAction,
   deletePageAction,
   loadAdminInitialData,
+  getPageLinkMapAction,
 } from "@cms/actions/pages";
 import {
   saveSectionAction,
@@ -705,6 +706,17 @@ export async function handleCmsApiRoute(
         return NextResponse.json(
           { error: err?.message || "Failed to fetch administrator preferences" },
           { status: 400, headers: NO_CACHE_HEADERS }
+        );
+      }
+    }
+    if (path === "pages/links") {
+      try {
+        const map = await getPageLinkMapAction();
+        return NextResponse.json(map, { headers: NO_CACHE_HEADERS });
+      } catch (err: any) {
+        return NextResponse.json(
+          { error: err?.message || "Failed to fetch page links" },
+          { status: 500, headers: NO_CACHE_HEADERS }
         );
       }
     }

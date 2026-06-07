@@ -1,3 +1,6 @@
+import { DefaultLanguageUrlPrefix } from "@cms/types/settings";
+import { PageLinkMap } from "./link-types";
+
 export type TextFieldVariant = "singleline" | "multiline" | "richtext";
 
 export type RichTextToolbarAction =
@@ -31,10 +34,14 @@ export interface RichTextEditorProps {
   editable?: boolean;
   onOpenLinkDialog?: () => void;
   adminLanguage?: "sv" | "en";
+  pageLinkMap?: PageLinkMap;
 }
 
 export interface RichTextRendererProps {
   content?: string | null;
   className?: string;
   fallbackToPageTitle?: boolean;
+  pageLinkMap?: PageLinkMap;
+  defaultLanguage?: string;
+  urlPrefixMode?: DefaultLanguageUrlPrefix;
 }
