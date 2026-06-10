@@ -311,16 +311,47 @@ describe("Rich Text Editor & Renderer Foundation (Phase 1)", () => {
       assert.ok(html.includes("Exploit"));
     });
 
-    it("should render internal CMS links with metadata via Next.js Link", () => {
+    it("should render internal CMS links with metadata via Next.js Link when pageLinkMap is provided", () => {
       const internalInput =
         '<p><a href="/stugor" data-cms-link-type="page" data-page-id="1002" data-page-locale="sv">Våra stugor</a></p>';
-      const html = renderToStaticMarkup(React.createElement(RichTextRenderer, { content: internalInput }));
+      const mockLinkMap = {
+        1002: {
+          id: 1002,
+          slug: "stugor",
+          slug_mode: "same" as const,
+          active_languages: ["sv"],
+          status: "PUBLISHED",
+          page_title: "Våra stugor",
+          link_description: "Stugor",
+        },
+      };
+      const html = renderToStaticMarkup(
+        React.createElement(RichTextRenderer, {
+          content: internalInput,
+          pageLinkMap: mockLinkMap,
+        })
+      );
 
       assert.ok(html.includes('href="/stugor"'));
       assert.ok(html.includes('data-cms-link-type="page"'));
       assert.ok(html.includes('data-page-id="1002"'));
       assert.ok(html.includes('data-page-locale="sv"'));
       assert.strictEqual(html.includes('target="_blank"'), false);
+    });
+
+    it("should fail closed and render harmless non-clickable text when pageLinkMap is missing", () => {
+      const internalInput =
+        '<p><a href="/stugor" data-cms-link-type="page" data-page-id="1002" data-page-locale="sv">Våra stugor</a></p>';
+      const html = renderToStaticMarkup(
+        React.createElement(RichTextRenderer, {
+          content: internalInput,
+          // pageLinkMap omitted -> must fail closed
+        })
+      );
+
+      assert.strictEqual(html.includes("<a"), false);
+      assert.strictEqual(html.includes('href='), false);
+      assert.ok(html.includes("<span>Våra stugor</span>"));
     });
 
     it("should render internal CMS links with missing href as non-clickable text without href='#'", () => {

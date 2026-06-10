@@ -107,6 +107,7 @@ import {
   getCmsSettingsAction,
   saveCmsSettingsAction,
 } from "@cms/actions/settings";
+import { DEFAULT_SITE_LANGUAGE } from "@cms/constants/languages";
 import { saveMailTemplateAction } from "@cms/mail";
 import { syncICalBackgroundJob, syncAllBookingObjects } from "@cms/ical";
 import { generateICalFeed } from "@cms/ical/generator";
@@ -147,8 +148,25 @@ export async function verifyAdminAuth(
 
 export async function handleSaveTextField(req: NextRequest) {
   try {
+    const auth = await verifyAdminAuth(req);
+    if (!auth.authorized) {
+      return NextResponse.json(
+        { error: auth.status === 403 ? "Forbidden" : "Unauthorized" },
+        { status: auth.status || 401 }
+      );
+    }
     const body = await req.json();
-    const result = await saveTextFieldAction(body);
+
+    // Authoritative server-side resolution of defaultLanguage from CMS settings.
+    // Overrides and ignores any client-supplied defaultLanguage to prevent forged requests.
+    const settings = await getCmsSettingsAction().catch(() => null);
+    const trustedDefaultLanguage =
+      settings?.defaultLanguage || DEFAULT_SITE_LANGUAGE;
+
+    const result = await saveTextFieldAction({
+      ...body,
+      defaultLanguage: trustedDefaultLanguage,
+    });
     revalidateBookingCaches();
     return NextResponse.json({ success: true, field: result });
   } catch (err: any) {
@@ -710,8 +728,15 @@ export async function handleCmsApiRoute(
       }
     }
     if (path === "pages/links") {
+      const auth = await verifyAdminAuth(req);
+      if (!auth.authorized) {
+        return NextResponse.json(
+          { error: auth.status === 403 ? "Forbidden" : "Unauthorized" },
+          { status: auth.status || 401, headers: NO_CACHE_HEADERS }
+        );
+      }
       try {
-        const map = await getPageLinkMapAction();
+        const map = await getPageLinkMapAction({ isAdmin: true });
         return NextResponse.json(map, { headers: NO_CACHE_HEADERS });
       } catch (err: any) {
         return NextResponse.json(

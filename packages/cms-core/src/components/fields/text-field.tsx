@@ -34,7 +34,7 @@ export function CMSTextField({
 }: CMSTextFieldProps) {
   const { data: session } = useSession();
   const isAdmin = Boolean(session?.user);
-  const { page, locale, getField, getLocalizedContent, getLocalizedPageTitle } =
+  const { page, locale, urlConfig, getField, getLocalizedContent, getLocalizedPageTitle } =
     useCMSPage();
   const { mode, setSelectedField, openModal, adminLanguage } = useEditorStore();
   const isSv = adminLanguage === "sv";
@@ -68,16 +68,28 @@ export function CMSTextField({
       if (field?.translations && Array.isArray(field.translations)) {
         field.translations.forEach((t) => {
           if (t.locale) {
-            transMap[t.locale] = t.content || "";
+            transMap[t.locale.toLowerCase()] = t.content || "";
           }
         });
       }
+      const defLang = (urlConfig?.defaultLanguage || "sv").toLowerCase();
+      if (field?.content && !transMap[defLang]) {
+        transMap[defLang] = field.content;
+      }
+      const pageLocale = (locale || defLang).toLowerCase();
+      const currentLocaleContent =
+        transMap[pageLocale] !== undefined
+          ? transMap[pageLocale]
+          : pageLocale === defLang
+            ? field?.content ?? content ?? ""
+            : "";
+
       setSelectedField({
         fieldId: field?.id,
         pageId: page.id,
         nbr,
         fieldType: "TEXT",
-        content: field?.content ?? content ?? "",
+        content: currentLocaleContent,
         translations: transMap,
         textType: field?.type ?? "plain",
         variant: effectiveVariant,

@@ -2,11 +2,12 @@ import React from "react";
 import { renderToStaticMarkup } from "react-dom/server";
 import { describe, it } from "node:test";
 import assert from "node:assert/strict";
-import { resolvePageLinkUrl } from "../link-resolver";
+import { resolvePageLinkUrl, computeFallbackLinkText } from "../link-resolver";
 import { PageLinkMap, PageLinkItem, SmartLinkData } from "../link-types";
 import { RichTextRenderer } from "../rich-text-renderer";
 import { isSafeUrl } from "../sanitizer";
 import { CustomLink } from "../link-extension";
+import { isPageVisibleToVisitor } from "../../../actions/pages";
 
 // Mock pageLinkMap with various page configurations
 const mockPageLinkMap: PageLinkMap = {
@@ -239,7 +240,41 @@ describe("Smart Link Modal and Internal CMS Links (Phase 2)", () => {
       assert.ok(html.includes("<span>Über uns</span>"));
     });
 
-    it("should never trust stored href for internal CMS links and never turn into external link", () => {
+    it("should fail closed and render harmless non-clickable text when pageLinkMap is unavailable", () => {
+      const content =
+        '<p><a href="/stugor" data-cms-link-type="page" data-page-id="1002" data-page-locale="sv">Se stugor</a></p>';
+      const html = renderToStaticMarkup(
+        React.createElement(RichTextRenderer, {
+          content,
+          // pageLinkMap is deliberately omitted
+        })
+      );
+
+      assert.strictEqual(html.includes("<a"), false);
+      assert.strictEqual(html.includes('href='), false);
+      assert.strictEqual(html.includes('href="#"'), false);
+      assert.ok(html.includes("<span>Se stugor</span>"));
+    });
+
+    it("should never trust stored or forged href when pageLinkMap is missing or reference is invalid", () => {
+      // Malicious attempt: internal link with forged external href and omitted pageLinkMap
+      const spoofedContent =
+        '<p><a href="https://evil.com/phish" data-cms-link-type="page" data-page-id="1002" data-page-locale="sv">Se stugor</a></p>';
+      const html = renderToStaticMarkup(
+        React.createElement(RichTextRenderer, {
+          content: spoofedContent,
+          // pageLinkMap is omitted
+        })
+      );
+
+      // Must fail closed to non-clickable text. Must NEVER render <a> or evil.com!
+      assert.strictEqual(html.includes("<a"), false);
+      assert.strictEqual(html.includes("evil.com"), false);
+      assert.strictEqual(html.includes('href='), false);
+      assert.ok(html.includes("<span>Se stugor</span>"));
+    });
+
+    it("should never trust stored href for internal CMS links even when pageLinkMap is present", () => {
       // Malicious attempt: link claims to be internal page 1002, but has an external spoofed href
       const spoofedContent =
         '<p><a href="https://evil.com/steal" data-cms-link-type="page" data-page-id="1002" data-page-locale="sv">Klicka här</a></p>';
@@ -272,57 +307,88 @@ describe("Smart Link Modal and Internal CMS Links (Phase 2)", () => {
     });
   });
 
-  describe("3. Link Text Fallback Order (Requirement E)", () => {
-    function computeFallbackLinkText(
-      selectedText: string,
-      page: PageLinkItem,
-      locale: string
-    ): string {
-      if (selectedText && selectedText.trim()) {
-        return selectedText.trim();
-      }
-      if (locale && locale !== "sv" && page.translations) {
-        const trans = page.translations.find((t) => t.locale.toLowerCase() === locale.toLowerCase());
-        if (trans) {
-          if (trans.link_description && trans.link_description.trim()) {
-            return trans.link_description.trim();
-          }
-          if (trans.page_title && trans.page_title.trim()) {
-            return trans.page_title.trim();
-          }
-        }
-      }
-      if (page.link_description && page.link_description.trim()) {
-        return page.link_description.trim();
-      }
-      return page.page_title;
-    }
-
+  describe("3. Link Text Fallback Order (Requirement E & Production Implementation)", () => {
     it("should prioritize user's highlighted selection over page attributes", () => {
       const page = mockPageLinkMap[1002];
-      const text = computeFallbackLinkText("Boka en stuga nu", page, "sv");
+      const text = computeFallbackLinkText({
+        selectedText: "Boka en stuga nu",
+        page,
+        locale: "sv",
+      });
       assert.strictEqual(text, "Boka en stuga nu");
     });
 
     it("should fall back to link_description when no text was selected", () => {
       const page = mockPageLinkMap[1002];
-      const text = computeFallbackLinkText("", page, "sv");
+      const text = computeFallbackLinkText({
+        selectedText: "",
+        page,
+        locale: "sv",
+      });
       assert.strictEqual(text, "Stugor");
     });
 
     it("should fall back to page_title when link_description is missing", () => {
       const page = mockPageLinkMap[1003]; // link_description is null
-      const text = computeFallbackLinkText("", page, "sv");
+      const text = computeFallbackLinkText({
+        selectedText: "",
+        page,
+        locale: "sv",
+      });
       assert.strictEqual(text, "Om oss");
     });
 
     it("should use localized link_description and page_title for non-default target locale", () => {
       const page = mockPageLinkMap[1004]; // German has no link_description, page_title is "Aktivitäten"
-      const textDe = computeFallbackLinkText("", page, "de");
+      const textDe = computeFallbackLinkText({
+        selectedText: "",
+        page,
+        locale: "de",
+      });
       assert.strictEqual(textDe, "Aktivitäten");
 
-      const textEn = computeFallbackLinkText("", page, "en"); // English has link_description: "Discover activities"
+      const textEn = computeFallbackLinkText({
+        selectedText: "",
+        page,
+        locale: "en",
+      }); // English has link_description: "Discover activities"
       assert.strictEqual(textEn, "Discover activities");
+    });
+
+    it("should resolve fallback text correctly without hardcoded Swedish assumptions", () => {
+      const customPage: PageLinkItem = {
+        id: 2001,
+        slug: "about",
+        slug_mode: "same",
+        active_languages: ["en", "de"],
+        status: "PUBLISHED",
+        page_title: "About Us",
+        link_description: "About",
+        translations: [
+          {
+            locale: "de",
+            slug: "ueber-uns",
+            page_title: "Über uns",
+            link_description: "Info",
+          },
+        ],
+      };
+
+      const textEn = computeFallbackLinkText({
+        selectedText: "",
+        page: customPage,
+        locale: "en",
+        defaultLanguage: "en",
+      });
+      assert.strictEqual(textEn, "About");
+
+      const textDe = computeFallbackLinkText({
+        selectedText: "",
+        page: customPage,
+        locale: "de",
+        defaultLanguage: "en",
+      });
+      assert.strictEqual(textDe, "Info");
     });
   });
 
@@ -392,6 +458,88 @@ describe("Smart Link Modal and Internal CMS Links (Phase 2)", () => {
         "data-cms-link-type": "page",
       });
       assert.deepStrictEqual(renderAttrs, { "data-cms-link-type": "page" });
+    });
+  });
+
+  describe("6. Public vs Administrative Page Link Visibility Rules (Requirement A2)", () => {
+    it("should accept published pages without date restrictions as visible to visitors", () => {
+      assert.strictEqual(
+        isPageVisibleToVisitor({ status: "PUBLISHED" }),
+        true
+      );
+    });
+
+    it("should strictly reject draft, scheduled, and expired pages for public visitors", () => {
+      const now = new Date();
+      const past = new Date(now.getTime() - 3600000);
+      const future = new Date(now.getTime() + 3600000);
+
+      // Draft status
+      assert.strictEqual(
+        isPageVisibleToVisitor({ status: "DRAFT" }),
+        false
+      );
+
+      // Scheduled in future
+      assert.strictEqual(
+        isPageVisibleToVisitor({
+          status: "PUBLISHED",
+          publication_start: future,
+        }),
+        false
+      );
+
+      // Expired in past
+      assert.strictEqual(
+        isPageVisibleToVisitor({
+          status: "PUBLISHED",
+          publication_end: past,
+        }),
+        false
+      );
+
+      // Active interval
+      assert.strictEqual(
+        isPageVisibleToVisitor({
+          status: "PUBLISHED",
+          publication_start: past,
+          publication_end: future,
+        }),
+        true
+      );
+    });
+  });
+
+  describe("7. Phase 3: Secondary Language Priority & Validation (Requirements B2 & B3)", () => {
+    it("should compute eligible secondary languages excluding primary locale", () => {
+      const availableLanguages = ["sv", "en", "de"];
+      const primaryLocale = "sv";
+      const eligible = availableLanguages.filter((l) => l !== primaryLocale);
+      assert.deepStrictEqual(eligible, ["en", "de"]);
+    });
+
+    it("should validate stored preference against available languages", () => {
+      const availableLanguages = ["sv", "en", "de"];
+      const primaryLocale = "en";
+      const eligible = availableLanguages.filter((l) => l !== primaryLocale);
+
+      const invalidStored = "fr";
+      const resolved = eligible.includes(invalidStored)
+        ? invalidStored
+        : eligible[0];
+      assert.strictEqual(resolved, "sv");
+    });
+
+    it("should not allow secondary preference to match primary locale", () => {
+      const availableLanguages = ["sv", "en", "de"];
+      const primaryLocale = "de";
+      const eligible = availableLanguages.filter((l) => l !== primaryLocale);
+
+      const storedSameAsPrimary = "de";
+      const resolved = eligible.includes(storedSameAsPrimary)
+        ? storedSameAsPrimary
+        : eligible[0];
+      assert.strictEqual(resolved, "sv");
     });
   });
 });

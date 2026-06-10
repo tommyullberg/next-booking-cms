@@ -24,8 +24,11 @@ export function RichTextEditor({
   editable = true,
   onOpenLinkDialog,
   adminLanguage = "en",
+  editorLocale,
+  locale,
   pageLinkMap,
 }: RichTextEditorProps) {
+  const activeEditorLocale = editorLocale || locale;
   const [htmlDialogOpen, setHtmlDialogOpen] = useState(false);
   const [linkDialogOpen, setLinkDialogOpen] = useState(false);
   const [linkBookmark, setLinkBookmark] = useState<{
@@ -266,6 +269,7 @@ export function RichTextEditor({
         initialData={initialLinkData}
         pages={pageLinkMap ? Object.values(pageLinkMap) : undefined}
         adminLanguage={adminLanguage}
+        activeEditorLocale={activeEditorLocale}
         onSave={handleSaveSmartLink}
         onRemove={initialLinkData?.href ? handleRemoveSmartLink : undefined}
       />

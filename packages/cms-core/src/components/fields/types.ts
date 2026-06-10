@@ -101,6 +101,7 @@ export interface CMSPageData {
   meta_description?: string | null;
   slug: string;
   status: string;
+  active_languages?: string[] | null;
   page_fields: CMSPageField[];
   galleries?: CMSGalleryItem[];
   translations?: CMSPageTranslation[];

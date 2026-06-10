@@ -34,6 +34,8 @@ export interface RichTextEditorProps {
   editable?: boolean;
   onOpenLinkDialog?: () => void;
   adminLanguage?: "sv" | "en";
+  editorLocale?: string;
+  locale?: string;
   pageLinkMap?: PageLinkMap;
 }
 

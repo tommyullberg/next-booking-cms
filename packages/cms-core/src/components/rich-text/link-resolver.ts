@@ -3,7 +3,7 @@ import {
   DEFAULT_SITE_LANGUAGE,
   DEFAULT_LANGUAGE_URL_PREFIX,
 } from "@cms/constants/languages";
-import { ResolvePageLinkUrlOptions } from "./link-types";
+import { PageLinkItem, ResolvePageLinkUrlOptions } from "./link-types";
 
 /**
  * Synchronously resolves the canonical public URL for an internal CMS page link
@@ -54,4 +54,57 @@ export function resolvePageLinkUrl({
     defaultLanguage,
     urlPrefixMode,
   });
+}
+
+export interface ComputeFallbackLinkTextOptions {
+  selectedText?: string | null;
+  page: PageLinkItem;
+  locale?: string | null;
+  defaultLanguage?: string;
+}
+
+/**
+ * Computes the recommended link text according to agreed fallback order:
+ * 1. User's highlighted selection (if present and non-empty).
+ * 2. Localized page link_description for the target locale.
+ * 3. Localized page page_title for the target locale.
+ * 4. Base page link_description.
+ * 5. Base page page_title.
+ *
+ * Does not assume Swedish is the default language.
+ */
+export function computeFallbackLinkText({
+  selectedText,
+  page,
+  locale,
+  defaultLanguage = DEFAULT_SITE_LANGUAGE,
+}: ComputeFallbackLinkTextOptions): string {
+  if (selectedText && selectedText.trim()) {
+    return selectedText.trim();
+  }
+
+  const targetLocale = (locale || defaultLanguage).toLowerCase();
+  const baseLanguage = (defaultLanguage || DEFAULT_SITE_LANGUAGE).toLowerCase();
+
+  // If target locale is not the base language, check page translations first
+  if (targetLocale !== baseLanguage && page.translations) {
+    const trans = page.translations.find(
+      (t) => t.locale.toLowerCase() === targetLocale
+    );
+    if (trans) {
+      if (trans.link_description && trans.link_description.trim()) {
+        return trans.link_description.trim();
+      }
+      if (trans.page_title && trans.page_title.trim()) {
+        return trans.page_title.trim();
+      }
+    }
+  }
+
+  // Base page properties
+  if (page.link_description && page.link_description.trim()) {
+    return page.link_description.trim();
+  }
+
+  return page.page_title || "";
 }

@@ -20,6 +20,7 @@ import {
 import { Globe, FileText, Trash2, Search, ExternalLink, Mail, Phone } from "lucide-react";
 import { PageLinkItem, SmartLinkData, SmartLinkType } from "./link-types";
 import { isSafeUrl } from "./sanitizer";
+import { computeFallbackLinkText } from "./link-resolver";
 
 export interface SmartLinkModalProps {
   open: boolean;
@@ -38,7 +39,7 @@ export function SmartLinkModal({
   initialData,
   pages: propPages,
   adminLanguage = "sv",
-  activeEditorLocale = "sv",
+  activeEditorLocale,
   onSave,
   onRemove,
 }: SmartLinkModalProps) {
@@ -101,7 +102,7 @@ export function SmartLinkModal({
     if (initialData?.linkType === "page" && initialData.pageId) {
       setTab("internal");
       setSelectedPageId(Number(initialData.pageId));
-      setSelectedLocale(initialData.pageLocale || activeEditorLocale);
+      setSelectedLocale(initialData.pageLocale || activeEditorLocale || "");
     } else if (
       initialData?.linkType === "email" ||
       initialData?.href?.startsWith("mailto:")
@@ -125,7 +126,7 @@ export function SmartLinkModal({
       // Default new link
       setTab("internal");
       setSelectedPageId(null);
-      setSelectedLocale(activeEditorLocale);
+      setSelectedLocale(activeEditorLocale || "");
       setExternalType("url");
       setUrlValue("");
       setEmailValue("");
@@ -140,20 +141,24 @@ export function SmartLinkModal({
     return pages.find((p) => Number(p.id) === Number(selectedPageId)) || null;
   }, [pages, selectedPageId]);
 
-  // Active languages for the selected page
+  // Active languages for the selected page without hardcoding Swedish
   const pageActiveLanguages = useMemo(() => {
     if (!selectedPage) return [];
     if (Array.isArray(selectedPage.active_languages) && selectedPage.active_languages.length > 0) {
       return selectedPage.active_languages;
     }
-    return ["sv"];
-  }, [selectedPage]);
+    if (selectedPage.translations && selectedPage.translations.length > 0) {
+      return selectedPage.translations.map((t) => t.locale);
+    }
+    return activeEditorLocale ? [activeEditorLocale] : [];
+  }, [selectedPage, activeEditorLocale]);
 
-  // When a page is selected, ensure a valid target locale is selected
+  // When a page is selected, ensure a valid target locale is selected:
+  // If activeEditorLocale is active on the page, prefer it. Otherwise pick the first active language.
   useEffect(() => {
     if (!selectedPage) return;
     if (pageActiveLanguages.length > 0 && !pageActiveLanguages.includes(selectedLocale)) {
-      if (pageActiveLanguages.includes(activeEditorLocale)) {
+      if (activeEditorLocale && pageActiveLanguages.includes(activeEditorLocale)) {
         setSelectedLocale(activeEditorLocale);
       } else {
         setSelectedLocale(pageActiveLanguages[0]);
@@ -161,27 +166,17 @@ export function SmartLinkModal({
     }
   }, [selectedPage, pageActiveLanguages, selectedLocale, activeEditorLocale]);
 
-  // Requirement E: Link text fallback order when selecting an internal page
-  // 1. Prefer user's selected text if already present when opening
-  // 2. Otherwise use page's link_description for the selected target locale
-  // 3. Otherwise use page's page_title for the selected target locale
+  // Link text fallback order when selecting an internal page
   const updateLinkTextForSelectedPage = (page: PageLinkItem, locale: string) => {
     if (hasManuallyEditedText && linkText.trim()) {
       return;
     }
 
-    let defaultText = "";
-    if (locale && locale !== "sv" && page.translations) {
-      const trans = page.translations.find(
-        (t) => t.locale.toLowerCase() === locale.toLowerCase()
-      );
-      if (trans) {
-        defaultText = trans.link_description || trans.page_title || "";
-      }
-    }
-    if (!defaultText) {
-      defaultText = page.link_description || page.page_title || "";
-    }
+    const defaultText = computeFallbackLinkText({
+      selectedText: undefined,
+      page,
+      locale,
+    });
 
     if (defaultText) {
       setLinkText(defaultText);
@@ -193,13 +188,13 @@ export function SmartLinkModal({
 
     const activeLangs = Array.isArray(page.active_languages) && page.active_languages.length > 0
       ? page.active_languages
-      : ["sv"];
+      : (page.translations?.map((t) => t.locale) || (activeEditorLocale ? [activeEditorLocale] : []));
 
     let targetLocale = selectedLocale;
     if (!activeLangs.includes(targetLocale)) {
-      targetLocale = activeLangs.includes(activeEditorLocale)
+      targetLocale = (activeEditorLocale && activeLangs.includes(activeEditorLocale))
         ? activeEditorLocale
-        : activeLangs[0];
+        : (activeLangs[0] || activeEditorLocale || "");
       setSelectedLocale(targetLocale);
     }
 

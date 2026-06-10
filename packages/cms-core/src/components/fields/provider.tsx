@@ -9,6 +9,7 @@ import {
 } from "@cms/types/settings";
 import { PageLinkMap } from "@cms/components/rich-text/link-types";
 import { resolvePageLinkUrl } from "@cms/components/rich-text/link-resolver";
+import { DEFAULT_SITE_LANGUAGE } from "@cms/constants/languages";
 
 export interface CMSPageUrlConfig {
   defaultLanguage?: string;
@@ -101,11 +102,25 @@ export function CMSPageProvider({
 
     const getLocalizedContent = (field?: CMSPageField): string | null => {
       if (!field) return null;
-      if (!field.translations || field.translations.length === 0) {
+      const targetLocale = (locale || "sv").toLowerCase();
+      const defLang = (urlConfig?.defaultLanguage || DEFAULT_SITE_LANGUAGE).toLowerCase();
+
+      if (field.translations && field.translations.length > 0) {
+        const translation = field.translations.find(
+          (t) => t.locale.toLowerCase() === targetLocale
+        );
+        if (translation && translation.content !== null && translation.content !== undefined) {
+          return translation.content;
+        }
+      }
+
+      // Fall back to field.content ONLY when requesting the default language.
+      // Never silently fall back to default or unrelated language content for non-default locales.
+      if (targetLocale === defLang) {
         return field.content ?? null;
       }
-      const translation = field.translations.find((t) => t.locale.toLowerCase() === locale.toLowerCase());
-      return translation?.content || field.content || null;
+
+      return null;
     };
 
     const getLocalizedPageTitle = (): string => {

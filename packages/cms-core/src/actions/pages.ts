@@ -86,12 +86,26 @@ export async function getPagesAction() {
   });
 }
 
+export interface GetPageLinkMapOptions {
+  isAdmin?: boolean;
+}
+
 /**
- * Loads a synchronous link map containing all CMS pages and their active locales,
+ * Loads a synchronous link map containing CMS pages and their active locales,
  * used by CMSPageProvider and RichTextRenderer for synchronous, client-side internal URL resolution.
  * Fetches page and locale information in a single query to eliminate N+1 queries.
+ *
+ * For public visitors (isAdmin: false):
+ * - Includes only pages that are actually visible to visitors (PUBLISHED status and valid publication interval).
+ * - Restricts translations to active languages on the page to prevent leaking draft or unpublished metadata.
+ *
+ * For administrators (isAdmin: true):
+ * - Includes all pages so administrators can create links to draft or scheduled pages.
  */
-export async function getPageLinkMapAction(): Promise<PageLinkMap> {
+export async function getPageLinkMapAction(
+  options: GetPageLinkMapOptions = {}
+): Promise<PageLinkMap> {
+  const isAdmin = options.isAdmin === true;
   const pages = await prisma.page.findMany({
     select: {
       id: true,
@@ -99,6 +113,8 @@ export async function getPageLinkMapAction(): Promise<PageLinkMap> {
       slug_mode: true,
       active_languages: true,
       status: true,
+      publication_start: true,
+      publication_end: true,
       page_title: true,
       link_description: true,
       translations: {
@@ -115,17 +131,32 @@ export async function getPageLinkMapAction(): Promise<PageLinkMap> {
 
   const map: PageLinkMap = {};
   for (const p of pages) {
+    if (!isAdmin && !isPageVisibleToVisitor(p)) {
+      continue;
+    }
+
+    const activeLangs = Array.isArray(p.active_languages)
+      ? (p.active_languages as string[])
+      : [];
+
+    const normalizedActiveLangs = activeLangs.map((l) => l.toLowerCase());
+
+    const translations =
+      !isAdmin && normalizedActiveLangs.length > 0
+        ? p.translations.filter((t) =>
+            normalizedActiveLangs.includes(t.locale.toLowerCase())
+          )
+        : p.translations;
+
     const item: PageLinkItem = {
       id: p.id,
       slug: p.slug,
       slug_mode: p.slug_mode,
-      active_languages: Array.isArray(p.active_languages)
-        ? (p.active_languages as string[])
-        : [],
+      active_languages: activeLangs,
       status: p.status,
       page_title: p.page_title,
       link_description: p.link_description,
-      translations: p.translations,
+      translations,
     };
     map[p.id] = item;
     map[String(p.id)] = item;
@@ -382,7 +413,7 @@ export async function resolvePageBySlugOrIdAction(
       defaultLanguage,
       urlPrefixMode,
     }),
-    getPageLinkMapAction().catch(() => ({})),
+    getPageLinkMapAction({ isAdmin }).catch(() => ({})),
   ]);
 
   const checkAccess = (
@@ -840,7 +871,7 @@ export async function loadAdminInitialData() {
       preferences: {},
       fieldLayouts: parsePageEditorFieldLayouts({}),
     })),
-    getPageLinkMapAction().catch((err) => {
+    getPageLinkMapAction({ isAdmin: true }).catch((err) => {
       console.error("[cms-core] getPageLinkMapAction failed:", err);
       return {};
     }),

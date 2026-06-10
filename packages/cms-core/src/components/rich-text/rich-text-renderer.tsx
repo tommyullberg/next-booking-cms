@@ -95,7 +95,8 @@ export function RichTextRenderer({
           const pageLocale = restAttribs["data-page-locale"];
 
           // Crucial security requirement: Never trust a stored href when resolving an internal CMS link.
-          // Resolve synchronously from page ID + locale via pageLinkMap and getPageUrl.
+          // Resolve synchronously ONLY from page ID + locale via pageLinkMap and central getPageUrl.
+          // If pageLinkMap is unavailable or page/locale reference cannot be resolved, fail closed.
           let resolvedUrl: string | null = null;
           if (effectivePageLinkMap) {
             resolvedUrl = resolvePageLinkUrl({
@@ -105,9 +106,6 @@ export function RichTextRenderer({
               defaultLanguage: effectiveDefaultLanguage,
               urlPrefixMode: effectiveUrlPrefixMode,
             });
-          } else if (href && href !== "#" && isSafeUrl(href) && !isProtocolRelative) {
-            // Standalone fallback when no pageLinkMap is in scope (e.g., test mocks)
-            resolvedUrl = href;
           }
 
           if (!resolvedUrl) {

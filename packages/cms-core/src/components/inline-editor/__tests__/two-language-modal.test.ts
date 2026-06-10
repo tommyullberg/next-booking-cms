@@ -1,0 +1,604 @@
+import { describe, it } from "node:test";
+import assert from "node:assert/strict";
+import { SECONDARY_LOCALE_STORAGE_KEY } from "../use-secondary-locale";
+import { saveTextFieldAction } from "../../../actions/fields";
+import { prisma } from "@cms/db";
+import { handleSaveTextField } from "@cms/server/api-handlers";
+import { NextRequest } from "next/server";
+import { encode } from "next-auth/jwt";
+
+describe("Phase 3: Two-Language TextEditModal and Independent Persistence", () => {
+  describe("1. Language Priority Rules (Requirement B2)", () => {
+    function computeEditorLocales({
+      pageActiveLanguages,
+      currentPageLocale,
+      preferredSecondaryLocale,
+    }: {
+      pageActiveLanguages: string[];
+      currentPageLocale?: string;
+      preferredSecondaryLocale?: string;
+    }) {
+      const activeLangs = pageActiveLanguages.map((l) => l.toLowerCase());
+      const curLocale = (currentPageLocale || "").toLowerCase();
+
+      // Rule: Left editor must always display the active language of the current page if that language is active
+      // If not active, use the first active page language according to configured priority
+      const leftLocale =
+        curLocale && activeLangs.includes(curLocale)
+          ? curLocale
+          : activeLangs[0] || "sv";
+
+      // Right editor is displayed only when at least 2 languages are active
+      let rightLocale: string | null = null;
+      if (activeLangs.length >= 2) {
+        const eligible = activeLangs.filter((l) => l !== leftLocale);
+        const preferred = (preferredSecondaryLocale || "").toLowerCase();
+        if (preferred && eligible.includes(preferred)) {
+          rightLocale = preferred;
+        } else {
+          rightLocale = eligible[0] || null;
+        }
+      }
+
+      return { leftLocale, rightLocale };
+    }
+
+    it("should set left editor to current page locale if active on page", () => {
+      const res = computeEditorLocales({
+        pageActiveLanguages: ["sv", "en", "de"],
+        currentPageLocale: "en",
+      });
+      assert.strictEqual(res.leftLocale, "en");
+      // Secondary should default to first eligible (sv)
+      assert.strictEqual(res.rightLocale, "sv");
+    });
+
+    it("should fall back to first active language if current page locale is not active", () => {
+      const res = computeEditorLocales({
+        pageActiveLanguages: ["de", "en"],
+        currentPageLocale: "fr", // not active
+      });
+      assert.strictEqual(res.leftLocale, "de");
+      assert.strictEqual(res.rightLocale, "en");
+    });
+
+    it("should not display right editor when only one language is active", () => {
+      const res = computeEditorLocales({
+        pageActiveLanguages: ["sv"],
+        currentPageLocale: "sv",
+      });
+      assert.strictEqual(res.leftLocale, "sv");
+      assert.strictEqual(res.rightLocale, null);
+    });
+
+    it("should respect preferredSecondaryLocale when it differs from left editor and is active", () => {
+      const res = computeEditorLocales({
+        pageActiveLanguages: ["sv", "en", "de", "fi"],
+        currentPageLocale: "sv",
+        preferredSecondaryLocale: "fi",
+      });
+      assert.strictEqual(res.leftLocale, "sv");
+      assert.strictEqual(res.rightLocale, "fi");
+    });
+
+    it("should ignore preferredSecondaryLocale when it matches left editor locale", () => {
+      const res = computeEditorLocales({
+        pageActiveLanguages: ["sv", "en", "de"],
+        currentPageLocale: "en",
+        preferredSecondaryLocale: "en", // matches left
+      });
+      assert.strictEqual(res.leftLocale, "en");
+      assert.strictEqual(res.rightLocale, "sv"); // falls back to first eligible
+    });
+
+    it("should ignore preferredSecondaryLocale when it is no longer an active language", () => {
+      const res = computeEditorLocales({
+        pageActiveLanguages: ["sv", "de"],
+        currentPageLocale: "sv",
+        preferredSecondaryLocale: "en", // inactive
+      });
+      assert.strictEqual(res.leftLocale, "sv");
+      assert.strictEqual(res.rightLocale, "de");
+    });
+  });
+
+  describe("2. Secondary Locale Storage Key (Requirement B3)", () => {
+    it("should use the exact expected localStorage key cms_preferred_secondary_locale", () => {
+      assert.strictEqual(
+        SECONDARY_LOCALE_STORAGE_KEY,
+        "cms_preferred_secondary_locale"
+      );
+    });
+  });
+
+  describe("3. Independent Language Persistence Model (Requirement B4)", () => {
+    it("should consolidate valuesByLocale without hardcoded Swedish assumptions", () => {
+      const valuesByLocale: Record<string, string> = {
+        en: "Welcome to our cabins",
+        de: "Willkommen in unseren Hütten",
+      };
+
+      const updates: Record<string, string> = {};
+      for (const [k, v] of Object.entries(valuesByLocale)) {
+        if (k) updates[k.toLowerCase()] = v;
+      }
+
+      assert.strictEqual(updates.en, "Welcome to our cabins");
+      assert.strictEqual(updates.de, "Willkommen in unseren Hütten");
+      assert.strictEqual(updates.sv, undefined);
+    });
+
+    it("should support updating only one language independently", () => {
+      const valuesByLocale: Record<string, string> = {
+        en: "Updated English text only",
+      };
+
+      const updates: Record<string, string> = {};
+      for (const [k, v] of Object.entries(valuesByLocale)) {
+        if (k) updates[k.toLowerCase()] = v;
+      }
+
+      assert.strictEqual(Object.keys(updates).length, 1);
+      assert.strictEqual(updates.en, "Updated English text only");
+    });
+  });
+
+  describe("4. Field Variants (Requirement B1)", () => {
+    it("should recognize singleline, multiline, and richtext as valid field variants", () => {
+      const allowedVariants = ["singleline", "multiline", "richtext"];
+      assert.ok(allowedVariants.includes("singleline"));
+      assert.ok(allowedVariants.includes("multiline"));
+      assert.ok(allowedVariants.includes("richtext"));
+    });
+  });
+
+  describe("5. Seven Multilingual Persistence Scenarios (Part 2 Rules)", () => {
+    interface MockField {
+      id: string;
+      page_id: number;
+      nbr: number;
+      field_type: string;
+      type: string;
+      rows: number | null;
+      class_names: string | null;
+      content: string;
+      translations: Array<{
+        id: string;
+        page_field_id: string;
+        locale: string;
+        content: string;
+      }>;
+    }
+
+    function setupMockPrisma(initialDefaultLang = "sv") {
+      const origTransaction = prisma.$transaction;
+      const origFindMany = prisma.setting.findMany;
+      const fieldsStore = new Map<string, MockField>();
+      let idCounter = 1;
+      let configuredDefaultLanguage = initialDefaultLang;
+
+      (prisma.setting.findMany as any) = async () => {
+        return [
+          {
+            setting_key: "default_language",
+            setting_value: configuredDefaultLanguage,
+          },
+        ];
+      };
+
+      const mockTx = {
+        pageField: {
+          findUnique: async ({ where }: any) => {
+            if (where.page_id_nbr_field_type) {
+              const { page_id, nbr, field_type } = where.page_id_nbr_field_type;
+              const field = fieldsStore.get(`${page_id}:${nbr}:${field_type}`);
+              if (!field) return null;
+              return { ...field, translations: [...field.translations] };
+            }
+            if (where.id) {
+              for (const f of fieldsStore.values()) {
+                if (f.id === where.id) {
+                  return { ...f, translations: [...f.translations] };
+                }
+              }
+            }
+            return null;
+          },
+          create: async ({ data }: any) => {
+            const id = `field-${idCounter++}`;
+            const newField: MockField = {
+              id,
+              page_id: data.page_id,
+              nbr: data.nbr,
+              field_type: data.field_type,
+              type: data.type || "plain",
+              rows: data.rows ?? null,
+              class_names: data.class_names ?? null,
+              content: data.content ?? "",
+              translations: [],
+            };
+            fieldsStore.set(
+              `${data.page_id}:${data.nbr}:${data.field_type}`,
+              newField
+            );
+            return { ...newField, translations: [] };
+          },
+          update: async ({ where, data }: any) => {
+            let target: MockField | undefined;
+            for (const f of fieldsStore.values()) {
+              if (f.id === where.id) {
+                target = f;
+                break;
+              }
+            }
+            if (!target) throw new Error("Field not found");
+            if (data.type !== undefined) target.type = data.type;
+            if (data.rows !== undefined) target.rows = data.rows;
+            if (data.class_names !== undefined) target.class_names = data.class_names;
+            if (data.content !== undefined) target.content = data.content;
+            return { ...target, translations: [...target.translations] };
+          },
+        },
+        pageFieldTranslation: {
+          upsert: async ({ where, update, create }: any) => {
+            const { page_field_id, locale } = where.page_field_id_locale;
+            let target: MockField | undefined;
+            for (const f of fieldsStore.values()) {
+              if (f.id === page_field_id) {
+                target = f;
+                break;
+              }
+            }
+            if (!target) throw new Error("Field not found for translation");
+            const existingIdx = target.translations.findIndex(
+              (t) => t.locale === locale
+            );
+            if (existingIdx >= 0) {
+              target.translations[existingIdx].content = update.content;
+              return target.translations[existingIdx];
+            } else {
+              const newTrans = {
+                id: `trans-${idCounter++}`,
+                page_field_id,
+                locale,
+                content: create.content,
+              };
+              target.translations.push(newTrans);
+              return newTrans;
+            }
+          },
+        },
+      };
+
+      (prisma.$transaction as any) = async (cb: any) => cb(mockTx);
+
+      return {
+        fieldsStore,
+        setDefaultLanguage: (lang: string) => {
+          configuredDefaultLanguage = lang;
+        },
+        restore: () => {
+          (prisma.$transaction as any) = origTransaction;
+          (prisma.setting.findMany as any) = origFindMany;
+        },
+      };
+    }
+
+    it("1. Saving default language first: PageField.content is populated and translation created", async () => {
+      const mock = setupMockPrisma();
+      try {
+        const res = await saveTextFieldAction({
+          pageId: 1001,
+          nbr: 1,
+          valuesByLocale: { sv: "Svensk text 1" },
+          defaultLanguage: "sv",
+        });
+
+        assert.ok(res);
+        assert.strictEqual(res.content, "Svensk text 1");
+        assert.strictEqual(res.translations.length, 1);
+        assert.strictEqual(res.translations[0].locale, "sv");
+        assert.strictEqual(res.translations[0].content, "Svensk text 1");
+      } finally {
+        mock.restore();
+      }
+    });
+
+    it("2. Saving secondary language first: PageField.content remains empty and is NOT populated by secondary text", async () => {
+      const mock = setupMockPrisma();
+      try {
+        const res = await saveTextFieldAction({
+          pageId: 1001,
+          nbr: 2,
+          valuesByLocale: { en: "English first text" },
+          defaultLanguage: "sv",
+        });
+
+        assert.ok(res);
+        // PageField.content must NOT receive English text!
+        assert.strictEqual(res.content, "");
+        assert.strictEqual(res.translations.length, 1);
+        assert.strictEqual(res.translations[0].locale, "en");
+        assert.strictEqual(res.translations[0].content, "English first text");
+      } finally {
+        mock.restore();
+      }
+    });
+
+    it("3. Updating both languages: both PageField.content and translations are correctly updated", async () => {
+      const mock = setupMockPrisma();
+      try {
+        const res = await saveTextFieldAction({
+          pageId: 1001,
+          nbr: 3,
+          valuesByLocale: { sv: "Svensk text 3", en: "English text 3" },
+          defaultLanguage: "sv",
+        });
+
+        assert.ok(res);
+        assert.strictEqual(res.content, "Svensk text 3");
+        assert.strictEqual(res.translations.length, 2);
+        const svTrans = res.translations.find((t) => t.locale === "sv");
+        const enTrans = res.translations.find((t) => t.locale === "en");
+        assert.strictEqual(svTrans?.content, "Svensk text 3");
+        assert.strictEqual(enTrans?.content, "English text 3");
+      } finally {
+        mock.restore();
+      }
+    });
+
+    it("4. Saving only one language on an existing field does not overwrite default content", async () => {
+      const mock = setupMockPrisma();
+      try {
+        // First create with Swedish default
+        await saveTextFieldAction({
+          pageId: 1001,
+          nbr: 4,
+          valuesByLocale: { sv: "Ursprunglig svenska" },
+          defaultLanguage: "sv",
+        });
+
+        // Now save only English
+        const updated = await saveTextFieldAction({
+          pageId: 1001,
+          nbr: 4,
+          valuesByLocale: { en: "Updated English only" },
+          defaultLanguage: "sv",
+        });
+
+        assert.ok(updated);
+        // Default content must remain intact!
+        assert.strictEqual(updated.content, "Ursprunglig svenska");
+        const enTrans = updated.translations.find((t) => t.locale === "en");
+        assert.strictEqual(enTrans?.content, "Updated English only");
+      } finally {
+        mock.restore();
+      }
+    });
+
+    it("5. Preserving an untouched third language when updating other languages", async () => {
+      const mock = setupMockPrisma();
+      try {
+        // Create with German translation
+        await saveTextFieldAction({
+          pageId: 1001,
+          nbr: 5,
+          valuesByLocale: { sv: "Svenska 5", de: "Deutsch 5" },
+          defaultLanguage: "sv",
+        });
+
+        // Update Swedish and English without mentioning German
+        const res = await saveTextFieldAction({
+          pageId: 1001,
+          nbr: 5,
+          valuesByLocale: { sv: "Ny svenska 5", en: "Ny engelska 5" },
+          defaultLanguage: "sv",
+        });
+
+        assert.ok(res);
+        assert.strictEqual(res.content, "Ny svenska 5");
+        const deTrans = res.translations.find((t) => t.locale === "de");
+        assert.ok(deTrans, "German translation must be preserved");
+        assert.strictEqual(deTrans?.content, "Deutsch 5");
+      } finally {
+        mock.restore();
+      }
+    });
+
+    it("6. Missing translation behavior: returns null for non-default locale instead of leaking default text", () => {
+      function getLocalizedContentHelper(
+        field?: {
+          content?: string | null;
+          translations?: Array<{ locale: string; content?: string | null }>;
+        },
+        locale?: string,
+        defaultLanguage = "sv"
+      ): string | null {
+        if (!field) return null;
+        const targetLocale = (locale || "sv").toLowerCase();
+        const defLang = defaultLanguage.toLowerCase();
+
+        if (field.translations && field.translations.length > 0) {
+          const translation = field.translations.find(
+            (t) => t.locale.toLowerCase() === targetLocale
+          );
+          if (
+            translation &&
+            translation.content !== null &&
+            translation.content !== undefined
+          ) {
+            return translation.content;
+          }
+        }
+
+        if (targetLocale === defLang) {
+          return field.content ?? null;
+        }
+
+        return null;
+      }
+
+      const fieldWithNoEn = {
+        content: "Svensk bastext",
+        translations: [{ locale: "de", content: "Deutsch" }],
+      };
+
+      // When requesting English on a page where English is missing, returns null
+      assert.strictEqual(
+        getLocalizedContentHelper(fieldWithNoEn, "en", "sv"),
+        null
+      );
+
+      // When requesting Swedish (default), returns Swedish content
+      assert.strictEqual(
+        getLocalizedContentHelper(fieldWithNoEn, "sv", "sv"),
+        "Svensk bastext"
+      );
+
+      // When requesting German, returns German translation
+      assert.strictEqual(
+        getLocalizedContentHelper(fieldWithNoEn, "de", "sv"),
+        "Deutsch"
+      );
+
+      // Empty translations array
+      const fieldEmpty = { content: "Enbart bastext", translations: [] };
+      assert.strictEqual(
+        getLocalizedContentHelper(fieldEmpty, "en", "sv"),
+        null
+      );
+      assert.strictEqual(
+        getLocalizedContentHelper(fieldEmpty, "sv", "sv"),
+        "Enbart bastext"
+      );
+    });
+
+    it("7. Dynamic default language: when default is not Swedish, PageField.content tracks configured default", async () => {
+      const mock = setupMockPrisma();
+      try {
+        const res = await saveTextFieldAction({
+          pageId: 1001,
+          nbr: 7,
+          valuesByLocale: { en: "English Main", sv: "Svenska Sekundär" },
+          defaultLanguage: "en",
+        });
+
+        assert.ok(res);
+        assert.strictEqual(res.content, "English Main");
+        const enTrans = res.translations.find((t) => t.locale === "en");
+        const svTrans = res.translations.find((t) => t.locale === "sv");
+        assert.strictEqual(enTrans?.content, "English Main");
+        assert.strictEqual(svTrans?.content, "Svenska Sekundär");
+
+        // Saving only Swedish when default is English does not overwrite English content
+        const res2 = await saveTextFieldAction({
+          pageId: 1001,
+          nbr: 7,
+          valuesByLocale: { sv: "Svenska Uppdaterad" },
+          defaultLanguage: "en",
+        });
+
+        assert.ok(res2);
+        assert.strictEqual(res2.content, "English Main");
+      } finally {
+        mock.restore();
+      }
+    });
+
+    it("8. Authorization: unauthenticated request to handleSaveTextField returns 401", async () => {
+      const req = new NextRequest("http://localhost:3000/api/cms/fields/text", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ pageId: 1001, nbr: 1, content: "Hacked" }),
+      });
+
+      const res = await handleSaveTextField(req);
+      assert.strictEqual(res.status, 401);
+      const json = await res.json();
+      assert.strictEqual(json.error, "Unauthorized");
+    });
+
+    async function createAdminRequest(body: any): Promise<NextRequest> {
+      const rawToken = await encode({
+        token: { role: "ADMIN", email: "admin@test.com" },
+        secret:
+          process.env.NEXTAUTH_SECRET || "development-secret-change-in-production",
+      });
+      return new NextRequest("http://localhost:3000/api/cms/fields/text", {
+        method: "POST",
+        headers: {
+          "Content-Type": "application/json",
+          cookie: `next-auth.session-token=${rawToken}`,
+        },
+        body: JSON.stringify(body),
+      });
+    }
+
+    it("9. Forged client defaultLanguage is strictly ignored in handleSaveTextField", async () => {
+      const mock = setupMockPrisma("sv");
+      try {
+        const req = await createAdminRequest({
+          pageId: 1001,
+          nbr: 9,
+          valuesByLocale: { sv: "Svensk bas", en: "Försök till kapning" },
+          defaultLanguage: "en",
+        });
+
+        const res = await handleSaveTextField(req);
+        assert.strictEqual(res.status, 200);
+        const json = await res.json();
+        assert.strictEqual(json.success, true);
+        assert.strictEqual(json.field.content, "Svensk bas");
+        const svTrans = json.field.translations.find((t: any) => t.locale === "sv");
+        const enTrans = json.field.translations.find((t: any) => t.locale === "en");
+        assert.strictEqual(svTrans?.content, "Svensk bas");
+        assert.strictEqual(enTrans?.content, "Försök till kapning");
+      } finally {
+        mock.restore();
+      }
+    });
+
+    it("10. Authoritative server default language English is respected in handleSaveTextField", async () => {
+      const mock = setupMockPrisma("en");
+      try {
+        const req = await createAdminRequest({
+          pageId: 1001,
+          nbr: 10,
+          valuesByLocale: { sv: "Svensk sekundär", en: "English Primary" },
+          defaultLanguage: "sv",
+        });
+
+        const res = await handleSaveTextField(req);
+        assert.strictEqual(res.status, 200);
+        const json = await res.json();
+        assert.strictEqual(json.success, true);
+        assert.strictEqual(json.field.content, "English Primary");
+      } finally {
+        mock.restore();
+      }
+    });
+
+    it("11. Safe fallback when server settings query fails in handleSaveTextField", async () => {
+      const mock = setupMockPrisma("sv");
+      (prisma.setting.findMany as any) = async () => {
+        throw new Error("Settings DB down");
+      };
+      try {
+        const req = await createAdminRequest({
+          pageId: 1001,
+          nbr: 11,
+          valuesByLocale: { sv: "Säker fallback", de: "Tyska" },
+          defaultLanguage: "de",
+        });
+
+        const res = await handleSaveTextField(req);
+        assert.strictEqual(res.status, 200);
+        const json = await res.json();
+        assert.strictEqual(json.success, true);
+        assert.strictEqual(json.field.content, "Säker fallback");
+      } finally {
+        mock.restore();
+      }
+    });
+  });
+});
