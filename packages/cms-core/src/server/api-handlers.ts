@@ -107,7 +107,9 @@ import {
   getCmsSettingsAction,
   saveCmsSettingsAction,
 } from "@cms/actions/settings";
-import { DEFAULT_SITE_LANGUAGE } from "@cms/constants/languages";
+import {
+  AVAILABLE_LANGUAGES,
+} from "@cms/constants/languages";
 import { saveMailTemplateAction } from "@cms/mail";
 import { syncICalBackgroundJob, syncAllBookingObjects } from "@cms/ical";
 import { generateICalFeed } from "@cms/ical/generator";
@@ -159,9 +161,35 @@ export async function handleSaveTextField(req: NextRequest) {
 
     // Authoritative server-side resolution of defaultLanguage from CMS settings.
     // Overrides and ignores any client-supplied defaultLanguage to prevent forged requests.
-    const settings = await getCmsSettingsAction().catch(() => null);
-    const trustedDefaultLanguage =
-      settings?.defaultLanguage || DEFAULT_SITE_LANGUAGE;
+    // Fails closed with HTTP 503 if settings cannot be loaded or defaultLanguage is invalid or missing.
+    let settings: any;
+    try {
+      settings = await getCmsSettingsAction();
+    } catch {
+      return NextResponse.json(
+        { success: false, error: "Authoritative CMS configuration is unavailable" },
+        { status: 503 }
+      );
+    }
+
+    const rawDefaultLanguage = settings?.defaultLanguage;
+    const isSupported =
+      typeof rawDefaultLanguage === "string" &&
+      AVAILABLE_LANGUAGES.some(
+        (l) => l.locale === rawDefaultLanguage.trim().toLowerCase()
+      );
+
+    if (!isSupported) {
+      return NextResponse.json(
+        {
+          success: false,
+          error: "Authoritative site default language is invalid or missing",
+        },
+        { status: 503 }
+      );
+    }
+
+    const trustedDefaultLanguage = rawDefaultLanguage.trim().toLowerCase();
 
     const result = await saveTextFieldAction({
       ...body,

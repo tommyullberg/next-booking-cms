@@ -176,6 +176,7 @@ describe("Phase 3: Two-Language TextEditModal and Independent Persistence", () =
       const fieldsStore = new Map<string, MockField>();
       let idCounter = 1;
       let configuredDefaultLanguage = initialDefaultLang;
+      let transactionCalls = 0;
 
       (prisma.setting.findMany as any) = async () => {
         return [
@@ -270,13 +271,17 @@ describe("Phase 3: Two-Language TextEditModal and Independent Persistence", () =
         },
       };
 
-      (prisma.$transaction as any) = async (cb: any) => cb(mockTx);
+      (prisma.$transaction as any) = async (cb: any) => {
+        transactionCalls++;
+        return cb(mockTx);
+      };
 
       return {
         fieldsStore,
         setDefaultLanguage: (lang: string) => {
           configuredDefaultLanguage = lang;
         },
+        getTransactionCalls: () => transactionCalls,
         restore: () => {
           (prisma.$transaction as any) = origTransaction;
           (prisma.setting.findMany as any) = origFindMany;
@@ -578,7 +583,7 @@ describe("Phase 3: Two-Language TextEditModal and Independent Persistence", () =
       }
     });
 
-    it("11. Safe fallback when server settings query fails in handleSaveTextField", async () => {
+    it("11. Fail closed when server settings query fails in handleSaveTextField", async () => {
       const mock = setupMockPrisma("sv");
       (prisma.setting.findMany as any) = async () => {
         throw new Error("Settings DB down");
@@ -592,10 +597,63 @@ describe("Phase 3: Two-Language TextEditModal and Independent Persistence", () =
         });
 
         const res = await handleSaveTextField(req);
-        assert.strictEqual(res.status, 200);
+        assert.strictEqual(res.status, 503);
         const json = await res.json();
-        assert.strictEqual(json.success, true);
-        assert.strictEqual(json.field.content, "Säker fallback");
+        assert.strictEqual(json.success, false);
+        assert.strictEqual(
+          json.error,
+          "Authoritative CMS configuration is unavailable"
+        );
+        assert.strictEqual(mock.getTransactionCalls(), 0);
+      } finally {
+        mock.restore();
+      }
+    });
+
+    it("12. Fail closed when authoritative defaultLanguage is missing or invalid", async () => {
+      const mock = setupMockPrisma("sv");
+      // Simulate settings returning an empty list (missing default_language)
+      (prisma.setting.findMany as any) = async () => [];
+      try {
+        const req = await createAdminRequest({
+          pageId: 1001,
+          nbr: 12,
+          valuesByLocale: { sv: "Test", en: "Test EN" },
+        });
+
+        const res = await handleSaveTextField(req);
+        assert.strictEqual(res.status, 503);
+        const json = await res.json();
+        assert.strictEqual(json.success, false);
+        assert.strictEqual(
+          json.error,
+          "Authoritative site default language is invalid or missing"
+        );
+        assert.strictEqual(mock.getTransactionCalls(), 0);
+      } finally {
+        mock.restore();
+      }
+
+      // Simulate settings returning an invalid locale
+      (prisma.setting.findMany as any) = async () => [
+        { setting_key: "default_language", setting_value: "invalid-locale-xyz" },
+      ];
+      try {
+        const req = await createAdminRequest({
+          pageId: 1001,
+          nbr: 12,
+          valuesByLocale: { sv: "Test", en: "Test EN" },
+        });
+
+        const res = await handleSaveTextField(req);
+        assert.strictEqual(res.status, 503);
+        const json = await res.json();
+        assert.strictEqual(json.success, false);
+        assert.strictEqual(
+          json.error,
+          "Authoritative site default language is invalid or missing"
+        );
+        assert.strictEqual(mock.getTransactionCalls(), 0);
       } finally {
         mock.restore();
       }

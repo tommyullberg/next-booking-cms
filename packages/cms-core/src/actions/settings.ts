@@ -6,6 +6,7 @@ import {
   DEFAULT_SITE_LANGUAGE,
   DEFAULT_LANGUAGE_URL_PREFIX,
   SupportedLocale,
+  AVAILABLE_LANGUAGES,
 } from "@cms/constants/languages";
 import {
   CmsSettingsData,
@@ -19,8 +20,7 @@ import {
 export type { CmsSettingsData, GallerySettings, BookingSettings };
 
 export async function getCmsSettingsAction(): Promise<CmsSettingsData> {
-  try {
-    const rows = await prisma.setting.findMany({
+  const rows = await prisma.setting.findMany({
       where: {
         setting_key: {
           in: [
@@ -42,9 +42,11 @@ export async function getCmsSettingsAction(): Promise<CmsSettingsData> {
     const galleryRow = rows.find((r) => r.setting_key === "gallery_settings");
     const bookingRow = rows.find((r) => r.setting_key === "booking_settings");
 
-    const defaultLanguage: SupportedLocale =
-      (defaultLangRow?.setting_value?.trim().toLowerCase() as SupportedLocale) ||
-      DEFAULT_SITE_LANGUAGE;
+    const rawDefault = defaultLangRow?.setting_value?.trim().toLowerCase();
+    const defaultLanguage: SupportedLocale | undefined =
+      rawDefault && AVAILABLE_LANGUAGES.some((l) => l.locale === rawDefault)
+        ? (rawDefault as SupportedLocale)
+        : undefined;
 
     const defaultLanguageUrlPrefix: DefaultLanguageUrlPrefix =
       prefixRow?.setting_value === "without-prefix"
@@ -67,11 +69,15 @@ export async function getCmsSettingsAction(): Promise<CmsSettingsData> {
       }
     }
 
-    if (!activeLanguages.includes(defaultLanguage)) {
-      activeLanguages = [defaultLanguage, ...activeLanguages];
+    if (defaultLanguage) {
+      if (!activeLanguages.includes(defaultLanguage)) {
+        activeLanguages = [defaultLanguage, ...activeLanguages];
+      }
     }
     if (activeLanguages.length === 0) {
-      activeLanguages = [defaultLanguage];
+      activeLanguages = defaultLanguage
+        ? [defaultLanguage]
+        : [...DEFAULT_ACTIVE_LANGUAGES];
     }
 
     const adminLanguage: "en" | "sv" =
@@ -164,16 +170,6 @@ export async function getCmsSettingsAction(): Promise<CmsSettingsData> {
       gallerySettings,
       bookingSettings,
     };
-  } catch {
-    return {
-      activeLanguages: [...DEFAULT_ACTIVE_LANGUAGES],
-      defaultLanguage: DEFAULT_SITE_LANGUAGE,
-      defaultLanguageUrlPrefix: DEFAULT_LANGUAGE_URL_PREFIX,
-      adminLanguage: "en",
-      gallerySettings: { ...DEFAULT_GALLERY_SETTINGS },
-      bookingSettings: { ...DEFAULT_BOOKING_SETTINGS },
-    };
-  }
 }
 
 export async function saveCmsSettingsAction(
