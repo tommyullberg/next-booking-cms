@@ -16,13 +16,19 @@ export function BookingUnitTemplate({ page }: { page: CMSPageData }) {
         <CMSField.Text
           nbr={1}
           as='h1'
+          label="Objektets rubrik"
           fallbackToPageTitle
           className='text-3xl md:text-4xl font-extrabold tracking-tight text-slate-900 dark:text-foreground'
         />
 
         <div className='h-1 w-14 rounded-full bg-gradient-to-r from-sky-600 to-cyan-400' />
 
-        <CMSField.Text nbr={2} as='p' className='text-base text-slate-600 dark:text-muted-foreground leading-relaxed' />
+        <CMSField.Text
+          nbr={2}
+          as='p'
+          label="Kort sammanfattning"
+          className='text-base text-slate-600 dark:text-muted-foreground leading-relaxed'
+        />
       </section>
 
       <CMSField.Image
@@ -40,11 +46,13 @@ export function BookingUnitTemplate({ page }: { page: CMSPageData }) {
         <CMSField.Text
           nbr={3}
           as="h2"
+          label="Beskrivande rubrik"
           className="text-xl font-bold tracking-tight text-slate-900 dark:text-foreground"
         />
         <CMSField.Text
           nbr={4}
           as="div"
+          label="Detaljerad beskrivning"
           className="text-sm text-slate-700 dark:text-muted-foreground leading-relaxed"
         />
       </CMSField.Group>

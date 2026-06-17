@@ -12,6 +12,7 @@ export function ContactTemplate({ page }: { page: CMSPageData }) {
           <CMSField.Text
             nbr={1}
             as="h1"
+            label="Rubrik (blir H1)"
             fallbackToPageTitle
             className="text-3xl sm:text-4xl font-serif tracking-tight text-slate-900 dark:text-white"
           />
@@ -21,6 +22,7 @@ export function ContactTemplate({ page }: { page: CMSPageData }) {
           <CMSField.Text
             nbr={2}
             as="p"
+            label="Introduktion"
             className="text-sm sm:text-base text-slate-700 dark:text-slate-300 leading-relaxed"
           />
         </header>
@@ -40,11 +42,13 @@ export function ContactTemplate({ page }: { page: CMSPageData }) {
           <CMSField.Text
             nbr={3}
             as="div"
+            label="Kontaktuppgifter"
             className="text-sm text-slate-800 dark:text-slate-200 leading-relaxed font-medium"
           />
           <CMSField.Text
             nbr={4}
             as="div"
+            label="Övrig information"
             className="text-sm text-slate-700 dark:text-slate-300 leading-relaxed"
           />
         </CMSField.Group>

@@ -12,6 +12,7 @@ export function ArticleTemplate({ page }: { page: CMSPageData }) {
           <CMSField.Text
             nbr={1}
             as="h1"
+            label="Rubrik (blir H1)"
             fallbackToPageTitle
             className="text-3xl sm:text-4xl font-serif tracking-tight text-slate-900 dark:text-white leading-tight"
           />
@@ -21,6 +22,7 @@ export function ArticleTemplate({ page }: { page: CMSPageData }) {
           <CMSField.Text
             nbr={2}
             as="p"
+            label="Ingress"
             className="text-sm sm:text-base text-slate-700 dark:text-slate-300 leading-relaxed"
           />
         </header>
@@ -40,6 +42,7 @@ export function ArticleTemplate({ page }: { page: CMSPageData }) {
           <CMSField.Text
             nbr={3}
             as="div"
+            label="Brödtext"
             className="text-sm leading-relaxed text-slate-700 dark:text-slate-300 space-y-4"
           />
         </CMSField.Group>

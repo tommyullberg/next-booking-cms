@@ -16,6 +16,7 @@ export function StartpageTemplate({ page }: { page: CMSPageData }) {
         <CMSField.Text
           nbr={1}
           as="h1"
+          label="Rubrik (blir H1)"
           fallbackToPageTitle
           className="text-4xl sm:text-5xl font-serif tracking-tight text-slate-900 dark:text-white leading-tight"
         />
@@ -25,6 +26,7 @@ export function StartpageTemplate({ page }: { page: CMSPageData }) {
         <CMSField.Text
           nbr={2}
           as="p"
+          label="Ingress"
           className="text-sm sm:text-base text-slate-700 dark:text-slate-300 leading-relaxed"
         />
       </section>
@@ -41,11 +43,13 @@ export function StartpageTemplate({ page }: { page: CMSPageData }) {
           <CMSField.Text
             nbr={3}
             as="h2"
+            label="Kalenderrubrik"
             className="text-2xl font-serif text-slate-900 dark:text-white"
           />
           <CMSField.Text
             nbr={4}
             as="p"
+            label="Kalenderbeskrivning"
             className="text-xs text-slate-600 dark:text-slate-400"
           />
         </CMSField.Group>
