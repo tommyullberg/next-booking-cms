@@ -29,6 +29,7 @@ export interface SelectedFieldData {
   classNames?: string | null;
   navigationId?: string | null;
   locale?: string;
+  label?: string | null;
   galleryItems?: CMSGalleryItem[];
 }
 

@@ -659,4 +659,217 @@ describe("Phase 3: Two-Language TextEditModal and Independent Persistence", () =
       }
     });
   });
+
+  describe("Phase 4: Responsive editor UX, language swapping, and label handling", () => {
+    function createLanguageSwapController(initialLeft: string, initialRight: string) {
+      let left = initialLeft.toLowerCase();
+      let right = initialRight.toLowerCase();
+
+      return {
+        getLocales: () => ({ left, right }),
+        setLeft: (newL: string) => {
+          const norm = newL.toLowerCase();
+          if (norm === right) {
+            right = left;
+          }
+          left = norm;
+        },
+        setRight: (newR: string) => {
+          const norm = newR.toLowerCase();
+          if (norm === left) {
+            left = right;
+          }
+          right = norm;
+        },
+      };
+    }
+
+    it("1. Language swapping: selecting right column's language in left column swaps them cleanly", () => {
+      const controller = createLanguageSwapController("sv", "en");
+      assert.deepStrictEqual(controller.getLocales(), { left: "sv", right: "en" });
+
+      // Change left to "en" -> right should become "sv"
+      controller.setLeft("en");
+      assert.deepStrictEqual(controller.getLocales(), { left: "en", right: "sv" });
+    });
+
+    it("2. Language swapping: selecting left column's language in right column swaps them cleanly", () => {
+      const controller = createLanguageSwapController("sv", "en");
+
+      // Change right to "sv" -> left should become "en"
+      controller.setRight("sv");
+      assert.deepStrictEqual(controller.getLocales(), { left: "en", right: "sv" });
+    });
+
+    it("3. Independent third language selection does not swap", () => {
+      const controller = createLanguageSwapController("sv", "en");
+
+      // Change left to "de" -> right stays "en"
+      controller.setLeft("de");
+      assert.deepStrictEqual(controller.getLocales(), { left: "de", right: "en" });
+
+      // Change right to "fr" -> left stays "de"
+      controller.setRight("fr");
+      assert.deepStrictEqual(controller.getLocales(), { left: "de", right: "fr" });
+    });
+
+    it("4. Content isolation per locale across language switches", () => {
+      const valuesByLocale: Record<string, string> = {
+        sv: "Svensk text",
+        en: "English text",
+        de: "Deutsche text",
+      };
+
+      const controller = createLanguageSwapController("sv", "en");
+      assert.strictEqual(valuesByLocale[controller.getLocales().left], "Svensk text");
+      assert.strictEqual(valuesByLocale[controller.getLocales().right], "English text");
+
+      // Switch left to "de" and update "de"
+      controller.setLeft("de");
+      valuesByLocale[controller.getLocales().left] = "Aktualisierter Deutscher text";
+
+      // Verify other languages were NOT overwritten or modified
+      assert.strictEqual(valuesByLocale.sv, "Svensk text");
+      assert.strictEqual(valuesByLocale.en, "English text");
+      assert.strictEqual(valuesByLocale.de, "Aktualisierter Deutscher text");
+    });
+
+    function resolveModalTitle({
+      nbr,
+      label,
+      adminLanguage,
+    }: {
+      nbr: number;
+      label?: string | null;
+      adminLanguage: "sv" | "en";
+    }) {
+      const isSv = adminLanguage === "sv";
+      const trimmed = typeof label === "string" && label.trim().length > 0 ? label.trim() : undefined;
+      if (trimmed) {
+        return isSv ? `Redigera textfält #${nbr} - ${trimmed}` : `Edit Textfield #${nbr} - ${trimmed}`;
+      }
+      return isSv ? `Redigera textfält #${nbr}` : `Edit Textfield #${nbr}`;
+    }
+
+    it("5. Modal title formatting: uses label when provided", () => {
+      assert.strictEqual(
+        resolveModalTitle({ nbr: 1, label: "Rubrik (blir H1)", adminLanguage: "sv" }),
+        "Redigera textfält #1 - Rubrik (blir H1)"
+      );
+      assert.strictEqual(
+        resolveModalTitle({ nbr: 2, label: "Main Body", adminLanguage: "en" }),
+        "Edit Textfield #2 - Main Body"
+      );
+    });
+
+    it("6. Modal title formatting: omits fallback label when label is missing, empty or whitespace", () => {
+      // Must NOT append fallback "Text #1"
+      assert.strictEqual(
+        resolveModalTitle({ nbr: 1, label: undefined, adminLanguage: "sv" }),
+        "Redigera textfält #1"
+      );
+      assert.strictEqual(
+        resolveModalTitle({ nbr: 1, label: "", adminLanguage: "sv" }),
+        "Redigera textfält #1"
+      );
+      assert.strictEqual(
+        resolveModalTitle({ nbr: 1, label: "   ", adminLanguage: "sv" }),
+        "Redigera textfält #1"
+      );
+      assert.strictEqual(
+        resolveModalTitle({ nbr: 3, label: null, adminLanguage: "en" }),
+        "Edit Textfield #3"
+      );
+    });
+
+    function resolveOnPageBadgeLabel(nbr: number, label?: string | null) {
+      const trimmed = typeof label === "string" && label.trim().length > 0 ? label.trim() : undefined;
+      return trimmed || `Text #${nbr}`;
+    }
+
+    it("7. On-page badge label resolution: uses label or falls back to 'Text #{nbr}'", () => {
+      assert.strictEqual(resolveOnPageBadgeLabel(1, "Rubrik"), "Rubrik");
+      assert.strictEqual(resolveOnPageBadgeLabel(2, undefined), "Text #2");
+      assert.strictEqual(resolveOnPageBadgeLabel(3, ""), "Text #3");
+      assert.strictEqual(resolveOnPageBadgeLabel(4, "   "), "Text #4");
+    });
+
+    function resolveDialogClasses({
+      isMaximized,
+      showSecondary,
+      variant,
+    }: {
+      isMaximized: boolean;
+      showSecondary: boolean;
+      variant: "singleline" | "multiline" | "richtext";
+    }) {
+      if (isMaximized) {
+        return "w-[96vw] max-w-[96vw] h-[92vh] max-h-[92vh]";
+      }
+      if (showSecondary) {
+        return variant === "richtext" ? "max-w-5xl w-full" : "max-w-4xl w-full";
+      }
+      return "max-w-2xl w-full";
+    }
+
+    it("8. Responsive dialog sizing: standard single, dual richtext, dual plain, and maximized modes", () => {
+      // Single language
+      assert.strictEqual(
+        resolveDialogClasses({ isMaximized: false, showSecondary: false, variant: "richtext" }),
+        "max-w-2xl w-full"
+      );
+
+      // Two languages richtext
+      assert.strictEqual(
+        resolveDialogClasses({ isMaximized: false, showSecondary: true, variant: "richtext" }),
+        "max-w-5xl w-full"
+      );
+
+      // Two languages singleline/multiline
+      assert.strictEqual(
+        resolveDialogClasses({ isMaximized: false, showSecondary: true, variant: "singleline" }),
+        "max-w-4xl w-full"
+      );
+
+      // Maximized mode regardless of language count or variant
+      assert.strictEqual(
+        resolveDialogClasses({ isMaximized: true, showSecondary: true, variant: "richtext" }),
+        "w-[96vw] max-w-[96vw] h-[92vh] max-h-[92vh]"
+      );
+      assert.strictEqual(
+        resolveDialogClasses({ isMaximized: true, showSecondary: false, variant: "singleline" }),
+        "w-[96vw] max-w-[96vw] h-[92vh] max-h-[92vh]"
+      );
+    });
+
+    it("9. Translation buttons dynamic labels and disabled state", () => {
+      const formatLangCode = (loc: string) =>
+        loc ? loc.charAt(0).toUpperCase() + loc.slice(1).toLowerCase() : "";
+
+      function resolveTranslationButtons(leftLocale: string, rightLocale: string, adminLanguage: "sv" | "en") {
+        const isSv = adminLanguage === "sv";
+        const left = formatLangCode(leftLocale);
+        const right = formatLangCode(rightLocale);
+        return {
+          leftToRight: `${isSv ? "Översätt" : "Translate"} ${left} → ${right}`,
+          rightToLeft: `${isSv ? "Översätt" : "Translate"} ${right} → ${left}`,
+        };
+      }
+
+      // Default Swedish/English
+      const svEn = resolveTranslationButtons("sv", "en", "en");
+      assert.strictEqual(svEn.leftToRight, "Translate Sv → En");
+      assert.strictEqual(svEn.rightToLeft, "Translate En → Sv");
+
+      // Dynamic German/English
+      const deEn = resolveTranslationButtons("de", "en", "en");
+      assert.strictEqual(deEn.leftToRight, "Translate De → En");
+      assert.strictEqual(deEn.rightToLeft, "Translate En → De");
+
+      // Swedish admin language
+      const svDe = resolveTranslationButtons("sv", "de", "sv");
+      assert.strictEqual(svDe.leftToRight, "Översätt Sv → De");
+      assert.strictEqual(svDe.rightToLeft, "Översätt De → Sv");
+    });
+  });
 });

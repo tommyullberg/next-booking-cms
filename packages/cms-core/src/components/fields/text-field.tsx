@@ -18,6 +18,7 @@ export interface CMSTextFieldProps {
   variant?: TextFieldVariant;
   toolbar?: RichTextToolbarConfig;
   rows?: number;
+  label?: string;
   fallbackToPageTitle?: boolean;
   children?: (content: string, field: CMSPageField) => React.ReactNode;
 }
@@ -29,6 +30,7 @@ export function CMSTextField({
   variant,
   toolbar,
   rows,
+  label,
   fallbackToPageTitle = false,
   children,
 }: CMSTextFieldProps) {
@@ -45,6 +47,15 @@ export function CMSTextField({
     rawContent || (fallbackToPageTitle ? getLocalizedPageTitle() : null);
 
   const isEditing = isAdmin && mode === "text";
+
+  // Central resolution of label:
+  // If label is missing, empty or whitespace-only, fallback is `Text #{nbr}` for on-page badge.
+  // The trimmed label (if present) is stored for administrative metadata and modal title.
+  const trimmedLabel =
+    typeof label === "string" && label.trim().length > 0
+      ? label.trim()
+      : undefined;
+  const onPageBadgeLabel = trimmedLabel || `Text #${nbr}`;
 
   // If data is empty and not editing, return null per specification
   if (!content && !isEditing) {
@@ -97,6 +108,7 @@ export function CMSTextField({
         toolbar: effectiveToolbar,
         classNames: field?.class_names ?? "",
         locale,
+        label: trimmedLabel,
       });
       openModal();
     }
@@ -111,11 +123,23 @@ export function CMSTextField({
     field?.class_names,
     className,
     isEditing
-      ? "cursor-pointer outline-dashed outline-2 outline-sky-500 rounded p-1 hover:bg-sky-500/10"
+      ? "relative cursor-pointer outline-dashed outline-2 outline-sky-500 rounded p-1 hover:bg-sky-500/10"
       : "",
   ]
     .filter(Boolean)
     .join(" ");
+
+  const renderBadge = () => {
+    if (!isEditing) return null;
+    return (
+      <span
+        aria-hidden="true"
+        className="pointer-events-none absolute -top-2.5 left-2 z-10 select-none rounded bg-sky-600 px-1.5 py-0.5 text-[9px] font-mono font-medium leading-none text-white shadow-sm uppercase tracking-wide"
+      >
+        {onPageBadgeLabel}
+      </span>
+    );
+  };
 
   // Security & rendering policy:
   // Richtext fields contain HTML and must ALWAYS route through RichTextRenderer
@@ -127,6 +151,7 @@ export function CMSTextField({
         onClick={isEditing ? handleClick : undefined}
         className={combinedClasses || undefined}
       >
+        {renderBadge()}
         <RichTextRenderer content={displayContent} />
       </Component>
     );
@@ -139,10 +164,11 @@ export function CMSTextField({
         onClick={isEditing ? handleClick : undefined}
         className={
           isEditing
-            ? "cursor-pointer outline-dashed outline-2 outline-sky-500 rounded p-1 hover:bg-sky-500/10"
+            ? "relative cursor-pointer outline-dashed outline-2 outline-sky-500 rounded p-1 hover:bg-sky-500/10"
             : undefined
         }
       >
+        {renderBadge()}
         {children(displayContent, field)}
       </div>
     );
@@ -153,6 +179,7 @@ export function CMSTextField({
       onClick={isEditing ? handleClick : undefined}
       className={combinedClasses || undefined}
     >
+      {renderBadge()}
       {displayContent}
     </Component>
   );
