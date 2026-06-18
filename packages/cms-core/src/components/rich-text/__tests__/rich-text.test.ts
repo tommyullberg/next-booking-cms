@@ -3,6 +3,10 @@ import { renderToStaticMarkup } from "react-dom/server";
 import { describe, it } from "node:test";
 import assert from "node:assert/strict";
 import {
+  flattenExtensions,
+  getAttributesFromExtensions,
+} from "@tiptap/core";
+import {
   TOOLBAR_PRESETS,
   resolveToolbarActions,
 } from "../presets";
@@ -13,6 +17,7 @@ import {
   ALLOWED_RICH_TEXT_ATTR,
 } from "../sanitizer";
 import { RichTextRenderer } from "../rich-text-renderer";
+import { buildRichTextExtensions } from "../extensions";
 
 describe("Rich Text Editor & Renderer Foundation (Phase 1)", () => {
   describe("1. Toolbar Presets & Action Resolution", () => {
@@ -400,6 +405,75 @@ describe("Rich Text Editor & Renderer Foundation (Phase 1)", () => {
       const html = renderToStaticMarkup(React.createElement(RichTextRenderer, { content: input }));
 
       assert.ok(html.includes('class="cms-rich-text"'));
+    });
+  });
+
+  describe("6. Tiptap Extension Composition (buildRichTextExtensions)", () => {
+    it("should register no duplicate extension names across all flattened extensions", () => {
+      const flattened = flattenExtensions(buildRichTextExtensions());
+      const names = flattened.map((ext) => ext.name);
+      const counts = new Map<string, number>();
+
+      for (const name of names) {
+        counts.set(name, (counts.get(name) ?? 0) + 1);
+      }
+
+      const duplicates = Array.from(counts.entries())
+        .filter(([, count]) => count > 1)
+        .map(([name, count]) => `${name} (${count})`);
+
+      assert.deepStrictEqual(
+        duplicates,
+        [],
+        `Duplicate Tiptap extensions detected: ${duplicates.join(", ")}`
+      );
+    });
+
+    it("should register link and underline exactly once each", () => {
+      const flattened = flattenExtensions(buildRichTextExtensions());
+      const linkCount = flattened.filter((ext) => ext.name === "link").length;
+      const underlineCount = flattened.filter((ext) => ext.name === "underline").length;
+
+      assert.strictEqual(linkCount, 1);
+      assert.strictEqual(underlineCount, 1);
+    });
+
+    it("should register CMS link metadata attributes on the single link extension", () => {
+      const flattened = flattenExtensions(buildRichTextExtensions());
+      const linkAttrs = getAttributesFromExtensions(flattened)
+        .filter((entry) => entry.type === "link")
+        .map((entry) => entry.name);
+      const attrSet = new Set(linkAttrs);
+
+      assert.ok(attrSet.has("data-cms-link-type"));
+      assert.ok(attrSet.has("data-page-id"));
+      assert.ok(attrSet.has("data-page-locale"));
+    });
+
+    it("should restrict heading levels to [2, 3, 4] and exclude level 1", () => {
+      const flattened = flattenExtensions(buildRichTextExtensions());
+      const heading = flattened.find((ext) => ext.name === "heading");
+
+      assert.ok(heading, "Expected heading extension to be registered");
+      assert.deepStrictEqual(heading.options.levels, [2, 3, 4]);
+      assert.strictEqual(heading.options.levels.includes(1), false);
+    });
+
+    it("should configure placeholder override and adminLanguage defaults", () => {
+      const getPlaceholder = (options?: Parameters<typeof buildRichTextExtensions>[0]) => {
+        const flattened = flattenExtensions(buildRichTextExtensions(options));
+        const placeholderExt = flattened.find((ext) => ext.name === "placeholder");
+        assert.ok(placeholderExt, "Expected placeholder extension to be registered");
+        return placeholderExt.options.placeholder;
+      };
+
+      assert.strictEqual(getPlaceholder(), "Write content here...");
+      assert.strictEqual(getPlaceholder({ adminLanguage: "en" }), "Write content here...");
+      assert.strictEqual(getPlaceholder({ adminLanguage: "sv" }), "Skriv innehåll här...");
+      assert.strictEqual(
+        getPlaceholder({ adminLanguage: "sv", placeholder: "Custom placeholder" }),
+        "Custom placeholder"
+      );
     });
   });
 });

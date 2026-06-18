@@ -2,16 +2,13 @@
 
 import React, { useState, useEffect } from "react";
 import { useEditor, EditorContent } from "@tiptap/react";
-import StarterKit from "@tiptap/starter-kit";
-import Underline from "@tiptap/extension-underline";
-import Placeholder from "@tiptap/extension-placeholder";
 import { SelectionBookmark } from "@tiptap/pm/state";
 import { cn } from "@cms/utils/cn";
 import { RichTextEditorProps } from "./types";
 import { resolveToolbarActions } from "./presets";
 import { RichTextToolbar } from "./toolbar";
 import { HtmlSourceDialog } from "./html-source-dialog";
-import { CustomLink } from "./link-extension";
+import { buildRichTextExtensions } from "./extensions";
 import { SmartLinkModal } from "./smart-link-modal";
 import { SmartLinkData, SmartLinkType } from "./link-types";
 
@@ -40,26 +37,7 @@ export function RichTextEditor({
   const actions = resolveToolbarActions(toolbar);
 
   const editor = useEditor({
-    extensions: [
-      StarterKit.configure({
-        // Enforce that H1 is NEVER available in headings
-        heading: {
-          levels: [2, 3, 4],
-        },
-      }),
-      Underline,
-      CustomLink.configure({
-        openOnClick: false,
-        HTMLAttributes: {
-          rel: "noopener noreferrer",
-        },
-      }),
-      Placeholder.configure({
-        placeholder:
-          placeholder ||
-          (adminLanguage === "sv" ? "Skriv innehåll här..." : "Write content here..."),
-      }),
-    ],
+    extensions: buildRichTextExtensions({ placeholder, adminLanguage }),
     content: content || "",
     editable,
     immediatelyRender: false,

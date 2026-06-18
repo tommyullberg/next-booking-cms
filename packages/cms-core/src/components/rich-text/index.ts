@@ -3,6 +3,7 @@ export * from "./presets";
 export * from "./sanitizer";
 export * from "./link-types";
 export * from "./link-extension";
+export * from "./extensions";
 export * from "./link-resolver";
 export * from "./smart-link-modal";
 export * from "./rich-text-renderer";
