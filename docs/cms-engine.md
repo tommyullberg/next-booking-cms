@@ -10,11 +10,21 @@ All page fields and galleries are synchronously provided in-memory through `CMSP
 
 ### 1. `CMSField.Text`
 
-Used for headlines, subtitles, and body text.
+Used for headlines, subtitles, plain multi-line copy, and formatted rich text body content.
 
-- Props: `nbr` (number), `as` (e.g. `'h1'`, `'h2'`, `'p'`, `'div'`, `'span'`), `className`, `fallbackToPageTitle` (boolean), `children` (optional render prop function).
+- Props:
+  - `nbr` (`number`): Field number scoped to the page.
+  - `as` (`React.ElementType`): Semantic wrapper tag (e.g. `"h1"`, `"h2"`, `"p"`, `"div"`, `"span"`). Defaults to `"div"`.
+  - `variant` (`"singleline" | "multiline" | "richtext"`): Controls the editor input and rendering pipeline. Defaults to field metadata or `"singleline"`.
+  - `toolbar` (`"minimal" | "standard" | "full" | RichTextToolbarAction[]`): Toolbar configuration for `"richtext"` fields. Defaults to `"standard"`. Heading level `h1` is strictly prohibited and automatically filtered out.
+  - `rows` (`number`): Initial visible row count for `"multiline"` textareas (minimum 3 in the editor panel).
+  - `label` (`string`): Optional admin-only metadata label used to help editors identify fields on the page and in the modal header.
+  - `className` (`string`): Optional CSS classes applied to the rendered wrapper element.
+  - `fallbackToPageTitle` (`boolean`): Uses the localized page title when the text field is empty.
+  - `children` (`(content: string, field: CMSPageField) => React.ReactNode`): Optional render prop for `"singleline"` and `"multiline"` fields. Fields with `variant="richtext"` always route through `RichTextRenderer` and cannot bypass sanitization with custom `children`.
+- Admin-only `label` behavior: When text edit mode is active, `label` is rendered as a visual badge above the field. If `label` is omitted or blank, the on-page badge falls back to `Text #{nbr}`. In `TextEditModal`, a non-empty `label` is appended to the modal title (`Edit Textfield #{nbr} - {label}` / `Redigera textfält #{nbr} - {label}`); when omitted, the title displays only `Edit Textfield #{nbr}` / `Redigera textfält #{nbr}` without duplicating the fallback label. `label` never leaks into public HTML or stored database text values.
 - Inline editing integration: When text edit mode is active, the field displays an interactive dashed outline (`outline-dashed outline-2 outline-sky-500`) with hover highlight and opens `TextEditModal`.
-- Multi-language support: Content is automatically localized based on active locale, falling back to Swedish base content.
+- Multi-language support: Content is resolved for the active locale via `CMSPageProvider`, falling back to the site default language only when rendering that default locale.
 
 Example:
 
@@ -22,8 +32,19 @@ Example:
 <CMSField.Text
   nbr={1}
   as="h1"
+  variant="singleline"
+  label="Hero Headline"
   fallbackToPageTitle
   className="text-4xl md:text-5xl font-extrabold tracking-tight leading-tight text-slate-900 dark:text-foreground"
+/>
+
+<CMSField.Text
+  nbr={2}
+  as="div"
+  variant="richtext"
+  toolbar="standard"
+  label="Main Body"
+  className="max-w-3xl"
 />
 ```
 
@@ -145,6 +166,32 @@ Adding a new custom template requires only two steps:
 
 The template is then immediately selectable in `/admin` when creating or editing pages, and resolves seamlessly on the frontend without changing any core CMS packages or database schemas.
 
+## Tiptap Rich Text Editor & Safe Rendering
+
+Rich text editing and public rendering live in `packages/cms-core/src/components/rich-text/` and enforce strict XSS protection, semantic heading hierarchy, and deterministic internal CMS linking.
+
+### Editor Components & Toolbar Presets
+
+- `RichTextEditor`: Built on Tiptap via `buildRichTextExtensions()` (`StarterKit` configured with heading levels `[2, 3, 4]` only and `link: false, underline: false` to prevent Tiptap v3 duplicate extension registrations, alongside explicit `Underline`, `Placeholder`, and `CustomLink`). Emits normalized HTML (empty string when the document is empty) and synchronizes external content updates safely when unfocused.
+- `RichTextToolbar`: Accessible toolbar (`role="toolbar"`) driven by `resolveToolbarActions()`. Heading level `h1` is strictly prohibited and stripped even if supplied inside a custom `RichTextToolbarAction[]` array.
+  - `minimal`: `bold`, `italic`, `link`, `clearMarks`, `html`.
+  - `standard`: `h2`, `h3`, `bold`, `italic`, `underline`, `bulletList`, `orderedList`, `link`, `clearMarks`, `html`.
+  - `full`: `h2`, `h3`, `h4`, `bold`, `italic`, `underline`, `strike`, `bulletList`, `orderedList`, `blockquote`, `horizontalRule`, `link`, `clearMarks`, `html`.
+- `HtmlSourceDialog`: Allows inspecting and editing raw HTML source. Input is always passed through `sanitizeRichTextHtml()` (`isomorphic-dompurify`) before being applied back to the editor.
+
+### Smart Internal Linking & `pageLinkMap`
+
+- `CustomLink`: Extends Tiptap's `Link` mark to register and persist stable internal CMS metadata attributes: `data-cms-link-type="page"`, `data-page-id`, and `data-page-locale`.
+- `SmartLinkModal`: Unified modal for internal CMS pages (with live search and required target-locale selection from the page's active languages) as well as external `https://`/`http://`, `mailto:`, and `tel:` links. Blocks protocol-relative (`//...`) and unsafe URL schemes. When opened from `RichTextEditor`, the editor captures a ProseMirror `SelectionBookmark` so the link mark is restored cleanly onto the exact original selection after modal interaction.
+- Server-side `pageLinkMap` loading: `getPageLinkMapAction({ isAdmin })` fetches page link metadata in a single Prisma query (no N+1 lookups) and maps entries by both numeric and string ID. For public visitors (`isAdmin: false`), server-side visibility rules (`isPageVisibleToVisitor`) and active-language translation filtering prevent unpublished or inactive locale metadata from leaking. Administrators (`isAdmin: true`) receive all pages so links can be prepared for draft or scheduled content.
+
+### Safe Rendering (`RichTextRenderer`)
+
+- Zero `dangerouslySetInnerHTML`: HTML is first sanitized with `isomorphic-dompurify` using explicit allowlists (`ALLOWED_RICH_TEXT_TAGS`, `ALLOWED_RICH_TEXT_ATTR`, and `ALLOW_DATA_ATTR: false` so only the three CMS link data attributes are permitted), then transformed into genuine React elements via `html-react-parser`.
+- Scoped typography: Output is wrapped in `.cms-rich-text`, keeping all heading, list, blockquote, code, horizontal rule, and link styles isolated without polluting global HTML element styles.
+- Fail-closed internal links: Internal CMS links (`data-cms-link-type="page"` or `data-page-id`) never trust the stored `href`. URLs are resolved synchronously from `pageLinkMap` and `getPageUrl()`. If the target page is deleted, unpublished, missing the requested locale, or unavailable, `RichTextRenderer` renders a harmless non-clickable `<span>` instead of falling back to `href="#"` or an external link.
+- Safe external links: External URLs are validated with `isSafeUrl()` (rejecting `javascript:`, `vbscript:`, `data:`, `file:`, and protocol-relative `//` URLs). Stored `rel` attributes are never trusted; external links opening in a new tab always enforce `target="_blank"` and `rel="noopener noreferrer"`. Mailto and tel links render without `target="_blank"`.
+
 ## State Management and Inline Editor
 
 Inline editing state is centrally managed via a Zustand store (`useEditorStore`):
@@ -166,7 +213,7 @@ When an administrator is authenticated, a floating dock appears at the bottom of
 
 Dedicated modal dialogs handle rich interactions using shared Radix UI `Dialog` components, standard `FormField` containers, and `ConfirmProvider`:
 
-- `TextEditModal`: Offers rich text and plain text editing with built-in AI translation buttons.
+- `TextEditModal`: Supports `singleline`, `multiline`, and `richtext` editing with bilingual side-by-side `TextEditorPanel` views. Features independent per-column locale dropdowns with automatic language swap when selecting the duplicate locale, SSR-safe secondary language preference persistence under `cms_preferred_secondary_locale` (`useSecondaryLocale`), responsive layout with maximize/restore sizing (`96vw` / `92vh`), and server-authoritative `defaultLanguage` fail-closed persistence (the API returns HTTP `503` if site settings cannot be loaded or `defaultLanguage` is missing/invalid). Directional AI translation buttons are currently prepared in the header bar above the editor panels (disabled with a coming-soon label until the upcoming AI translation phase).
 - `ImageEditModal`: Provides Media Library folder navigation, image uploads, external URL inputs, and alt text configuration.
 - `GalleryEditModal`: Provides multi-image upload dropzone, 2-level folder filtering, drag-and-drop sorting, localized captions, and modal maximize/restore sizing.
 
