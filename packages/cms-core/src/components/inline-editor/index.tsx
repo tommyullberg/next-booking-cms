@@ -76,4 +76,11 @@ export function InlineEditor({
   );
 }
 
-export { FloatingPanel, TextEditModal, ImageEditModal, GalleryEditModal };
+export {
+  FloatingPanel,
+  TextEditModal,
+  ImageEditModal,
+  GalleryEditModal,
+};
+export * from "./text-editor-panel";
+export * from "./use-secondary-locale";

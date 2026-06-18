@@ -1,98 +1,133 @@
 import { prisma } from "@cms/db";
+import { DEFAULT_SITE_LANGUAGE } from "@cms/constants/languages";
 import { ensureLocalMediaFromUrl } from "./media";
 
 export interface SaveTextFieldParams {
   pageId: number | string;
   nbr: number;
-  content: string;
+  /** Explicit per-locale content map to update (e.g. { sv: "...", en: "..." }) */
+  valuesByLocale?: Record<string, string>;
+  /** Single-locale content fallback */
+  content?: string;
   locale?: string;
+  /** Secondary translations fallback */
   translations?: Record<string, string>;
   classNames?: string | null;
   textType?: string | null;
   rows?: number | null;
+  defaultLanguage?: string;
 }
 
+/**
+ * Saves text field content for one or more locales independently.
+ *
+ * Requirements:
+ * - Saves each editor's content to the correct locale without overwriting others.
+ * - Preserves existing translations for locales not present in the current update.
+ * - Stores every updated locale deterministically in PageFieldTranslation.
+ * - Synchronizes PageField.content with the defaultLanguage (or initial value) without hardcoded language assumptions.
+ * - Executes all database updates in an atomic Prisma transaction.
+ */
 export async function saveTextFieldAction({
   pageId,
   nbr,
+  valuesByLocale,
   content,
-  locale = "sv",
+  locale,
   translations,
   classNames,
   textType = "plain",
   rows,
+  defaultLanguage = DEFAULT_SITE_LANGUAGE,
 }: SaveTextFieldParams) {
   const numericPageId = Number(pageId) || 1001;
-  // Upsert the main PageField record
-  const field = await prisma.pageField.upsert({
-    where: {
-      page_id_nbr_field_type: {
-        page_id: numericPageId,
-        nbr,
-        field_type: "TEXT",
-      },
-    },
-    update: {
-      type: textType,
-      rows,
-      class_names: classNames,
-      ...(locale === "sv" ? { content } : {}),
-    },
-    create: {
-      page_id: numericPageId,
-      nbr,
-      field_type: "TEXT",
-      type: textType,
-      rows,
-      class_names: classNames,
-      content: locale === "sv" ? content : "",
-    },
-  });
+  const defLang = defaultLanguage.toLowerCase();
 
-  // If translations map is provided, upsert all secondary language translations
-  if (translations && typeof translations === "object") {
-    for (const [loc, transContent] of Object.entries(translations)) {
-      if (loc && loc !== "sv") {
-        await prisma.pageFieldTranslation.upsert({
-          where: {
-            page_field_id_locale: {
-              page_field_id: field.id,
-              locale: loc,
-            },
-          },
-          update: {
-            content: transContent ?? "",
-          },
-          create: {
-            page_field_id: field.id,
-            locale: loc,
-            content: transContent ?? "",
-          },
-        });
+  // Consolidate updates per locale
+  const updates: Record<string, string> = {};
+  if (valuesByLocale && typeof valuesByLocale === "object") {
+    for (const [k, v] of Object.entries(valuesByLocale)) {
+      if (k) updates[k.toLowerCase()] = v ?? "";
+    }
+  } else {
+    if (locale && content !== undefined) {
+      updates[locale.toLowerCase()] = content ?? "";
+    }
+    if (translations && typeof translations === "object") {
+      for (const [k, v] of Object.entries(translations)) {
+        if (k) updates[k.toLowerCase()] = v ?? "";
       }
     }
-  } else if (locale && locale !== "sv") {
-    await prisma.pageFieldTranslation.upsert({
-      where: {
-        page_field_id_locale: {
-          page_field_id: field.id,
-          locale,
-        },
-      },
-      update: {
-        content,
-      },
-      create: {
-        page_field_id: field.id,
-        locale,
-        content,
-      },
-    });
   }
 
-  return prisma.pageField.findUnique({
-    where: { id: field.id },
-    include: { translations: true },
+  return prisma.$transaction(async (tx) => {
+    // 1. Locate or create base PageField record
+    let field = await tx.pageField.findUnique({
+      where: {
+        page_id_nbr_field_type: {
+          page_id: numericPageId,
+          nbr,
+          field_type: "TEXT",
+        },
+      },
+      include: { translations: true },
+    });
+
+    let mainContentToSet: string | undefined = undefined;
+    if (updates[defLang] !== undefined) {
+      mainContentToSet = updates[defLang];
+    }
+
+    if (!field) {
+      field = await tx.pageField.create({
+        data: {
+          page_id: numericPageId,
+          nbr,
+          field_type: "TEXT",
+          type: textType,
+          rows,
+          class_names: classNames,
+          content: mainContentToSet ?? "",
+        },
+        include: { translations: true },
+      });
+    } else {
+      field = await tx.pageField.update({
+        where: { id: field.id },
+        data: {
+          type: textType,
+          rows,
+          class_names: classNames,
+          ...(mainContentToSet !== undefined ? { content: mainContentToSet } : {}),
+        },
+        include: { translations: true },
+      });
+    }
+
+    // 2. Upsert each locale into PageFieldTranslation
+    for (const [loc, transContent] of Object.entries(updates)) {
+      await tx.pageFieldTranslation.upsert({
+        where: {
+          page_field_id_locale: {
+            page_field_id: field.id,
+            locale: loc,
+          },
+        },
+        update: {
+          content: transContent ?? "",
+        },
+        create: {
+          page_field_id: field.id,
+          locale: loc,
+          content: transContent ?? "",
+        },
+      });
+    }
+
+    return tx.pageField.findUnique({
+      where: { id: field.id },
+      include: { translations: true },
+    });
   });
 }
 

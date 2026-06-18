@@ -12,6 +12,8 @@ export function ArticleTemplate({ page }: { page: CMSPageData }) {
           <CMSField.Text
             nbr={1}
             as="h1"
+            variant="singleline"
+            label="Rubrik (blir H1)"
             fallbackToPageTitle
             className="text-3xl md:text-4xl font-extrabold tracking-tight leading-tight text-slate-900 dark:text-foreground"
           />
@@ -20,7 +22,10 @@ export function ArticleTemplate({ page }: { page: CMSPageData }) {
 
           <CMSField.Text
             nbr={2}
-            as="p"
+            as="div"
+            variant="richtext"
+            label="Ingress"
+            toolbar="minimal"
             className="text-base text-slate-600 dark:text-muted-foreground leading-relaxed"
           />
         </header>
@@ -35,11 +40,13 @@ export function ArticleTemplate({ page }: { page: CMSPageData }) {
         <CMSField.Group
           as="div"
           texts={[3]}
-          className="rounded-3xl border border-neutral-300 dark:border-border bg-neutral-100 dark:bg-card/60 p-6 sm:p-8 shadow-md shadow-black/5"
-        >
+          className="rounded-3xl border border-neutral-300 dark:border-border bg-neutral-100 dark:bg-card/60 p-6 sm:p-8 shadow-md shadow-black/5">
           <CMSField.Text
             nbr={3}
             as="div"
+            variant="richtext"
+            label="Brödtext"
+            toolbar="standard"
             className="text-sm leading-relaxed text-slate-700 dark:text-foreground space-y-4"
           />
         </CMSField.Group>

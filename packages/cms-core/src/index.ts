@@ -7,6 +7,7 @@ export * from "./utils/cn";
 export * from "./components/ui";
 export * from "./components/confirm";
 export * from "./components/fields";
+export * from "./components/rich-text";
 export * from "./components/inline-editor";
 export * from "./booking";
 export * from "./admin";

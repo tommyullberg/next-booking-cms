@@ -11,15 +11,20 @@ export function StartpageTemplate({ page }: { page: CMSPageData }) {
         <CMSField.Text
           nbr={1}
           as="h1"
+          variant="singleline"
+          label="Rubrik (blir H1)"
           fallbackToPageTitle
           className="text-4xl md:text-5xl font-extrabold tracking-tight leading-tight text-slate-900 dark:text-foreground"
         />
 
-        <div className="mx-auto h-1 w-16 rounded-full bg-gradient-to-r from-sky-600 to-cyan-400" />
+        <div className="mx-auto h-1 w-16 rounded-full bg-linear-to-r from-sky-600 to-cyan-400" />
 
         <CMSField.Text
           nbr={2}
-          as="p"
+          as="div"
+          variant="richtext"
+          label="Ingress"
+          toolbar="minimal"
           className="text-base text-slate-600 dark:text-muted-foreground leading-relaxed"
         />
       </section>
@@ -36,11 +41,17 @@ export function StartpageTemplate({ page }: { page: CMSPageData }) {
           <CMSField.Text
             nbr={3}
             as="h2"
+            variant="richtext"
+            label="Sektionsrubrik"
+            toolbar="standard"
             className="text-2xl font-bold tracking-tight text-slate-900 dark:text-foreground"
           />
           <CMSField.Text
             nbr={4}
-            as="p"
+            as="div"
+            variant="richtext"
+            label="Sektionsbeskrivning"
+            toolbar="full"
             className="text-xs text-slate-600 dark:text-muted-foreground"
           />
         </CMSField.Group>

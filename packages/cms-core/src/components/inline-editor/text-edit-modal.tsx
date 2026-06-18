@@ -1,25 +1,35 @@
 "use client";
 
-import React, { useState, useEffect } from "react";
+import React, { useState, useEffect, useMemo } from "react";
 import { useTranslations } from "next-intl";
 import { useEditorStore } from "@cms/state/editor-store";
-import { Sparkles, X, Check, Loader2 } from "lucide-react";
+import {
+  X,
+  Check,
+  Maximize2,
+  Minimize2,
+  Languages,
+} from "lucide-react";
 import {
   Button,
   Dialog,
   DialogContent,
   DialogDescription,
   DialogTitle,
-  FlagIcon,
   IconButton,
 } from "@cms/components/ui";
-import { LANGUAGE_META } from "@cms/constants/languages";
+import { cn } from "@cms/utils/cn";
+import { useCMSPageOptional } from "@cms/components/fields/provider";
+import { DEFAULT_SITE_LANGUAGE } from "@cms/constants/languages";
+import { useSecondaryLocale } from "./use-secondary-locale";
+import { TextEditorPanel } from "./text-editor-panel";
 
 export interface TextEditModalProps {
   activeLanguages?: string[];
   onSave?: (data: {
     pageId: number | string;
     nbr: number;
+    valuesByLocale?: Record<string, string>;
     content: string;
     locale: string;
     translations?: Record<string, string>;
@@ -32,169 +42,161 @@ export function TextEditModal({
 }: TextEditModalProps) {
   const t = useTranslations("inlineEditor.textModal");
   const tCommon = useTranslations("common");
-  const { isModalOpen, selectedField, closeModal } = useEditorStore();
-  const [languages, setLanguages] = useState<string[]>(
-    propLanguages || ["sv", "en", "de"]
-  );
-  const [valuesByLocale, setValuesByLocale] = useState<Record<string, string>>({
-    sv: "",
-  });
-  const [translatingLocale, setTranslatingLocale] = useState<string | null>(
-    null
-  );
+  const { isModalOpen, selectedField, closeModal, adminLanguage } = useEditorStore();
+  const cmsContext = useCMSPageOptional();
+
   const [isSaving, setIsSaving] = useState(false);
   const [statusMessage, setStatusMessage] = useState<string | null>(null);
 
-  useEffect(() => {
+  // 1. Available active languages for the page
+  const availableLanguages: string[] = useMemo(() => {
     if (propLanguages && propLanguages.length > 0) {
-      setLanguages(Array.from(new Set(["sv", ...propLanguages])));
-      return;
+      return Array.from(new Set(propLanguages.map((l: string) => l.toLowerCase())));
     }
-    if (isModalOpen && selectedField?.fieldType === "TEXT") {
-      fetch("/api/cms/settings")
-        .then((res) => (res.ok ? res.json() : null))
-        .then((data) => {
-          if (data && Array.isArray(data.activeLanguages)) {
-            setLanguages(Array.from(new Set(["sv", ...data.activeLanguages])));
-          }
-        })
-        .catch(() => {});
+    const pageLangs = cmsContext?.page?.active_languages;
+    if (
+      pageLangs &&
+      Array.isArray(pageLangs) &&
+      pageLangs.length > 0
+    ) {
+      return Array.from(
+        new Set(pageLangs.map((l: string) => l.toLowerCase()))
+      );
     }
-  }, [isModalOpen, selectedField?.fieldType, propLanguages]);
+    return ["sv", "en"];
+  }, [propLanguages, cmsContext?.page?.active_languages]);
+
+  // 2. Requirement B2: Determine Primary (Left) Editor Locale
+  // Always display the active language of the current page if that language is active for the page.
+  // Otherwise use the first active page language according to configured priority.
+  const primaryLocale: string = useMemo(() => {
+    const pageLocale = (
+      selectedField?.locale ||
+      cmsContext?.locale ||
+      ""
+    ).toLowerCase();
+
+    if (pageLocale && availableLanguages.includes(pageLocale)) {
+      return pageLocale;
+    }
+    return availableLanguages[0] || "sv";
+  }, [selectedField?.locale, cmsContext?.locale, availableLanguages]);
+
+  // 3. Requirement B2 & B3: Determine Secondary (Right) Editor Locale with SSR-safe persistence
+  const {
+    secondaryLocale,
+    setSecondaryLocale,
+    eligibleLanguages,
+  } = useSecondaryLocale({
+    availableLanguages,
+    primaryLocale,
+  });
+
+  // Local selection state for left and right editors
+  const [leftLocale, setLeftLocale] = useState<string>(primaryLocale);
+  const [rightLocale, setRightLocale] = useState<string>(secondaryLocale);
+  const [isMaximized, setIsMaximized] = useState(false);
+
+  // Sync local state when primary/secondary defaults change (e.g. new field selected)
+  useEffect(() => {
+    setLeftLocale(primaryLocale);
+    setRightLocale(secondaryLocale);
+  }, [primaryLocale, secondaryLocale, selectedField?.fieldId, selectedField?.nbr]);
+
+  // Swap handler for left column:
+  const handleLeftLocaleChange = (newLocale: string) => {
+    const norm = newLocale.toLowerCase();
+    if (norm === rightLocale) {
+      setRightLocale(leftLocale);
+    }
+    setLeftLocale(norm);
+  };
+
+  // Swap handler for right column:
+  const handleRightLocaleChange = (newLocale: string) => {
+    const norm = newLocale.toLowerCase();
+    if (norm === leftLocale) {
+      setLeftLocale(rightLocale);
+    }
+    setRightLocale(norm);
+    setSecondaryLocale(norm);
+  };
+
+  const showSecondaryEditor =
+    availableLanguages.length >= 2 && Boolean(rightLocale) && leftLocale !== rightLocale;
+
+  // 4. Per-locale content storage
+  const [valuesByLocale, setValuesByLocale] = useState<Record<string, string>>({});
 
   useEffect(() => {
     if (selectedField?.fieldType === "TEXT") {
-      const initial: Record<string, string> = {
-        sv: selectedField.content || "",
-        ...(selectedField.translations || {}),
-      };
+      const initial: Record<string, string> = {};
+
+      // Seed translations map if present
+      if (selectedField.translations) {
+        for (const [loc, text] of Object.entries(selectedField.translations)) {
+          if (loc) {
+            initial[loc.toLowerCase()] = text || "";
+          }
+        }
+      }
+
+      // Seed primary content
+      const fieldLocale = (selectedField.locale || primaryLocale).toLowerCase();
+      if (selectedField.content !== undefined && selectedField.content !== null) {
+        initial[fieldLocale] = selectedField.content;
+      }
+
       setValuesByLocale(initial);
       setStatusMessage(null);
     }
-  }, [selectedField]);
+  }, [selectedField, primaryLocale]);
 
   if (!isModalOpen || selectedField?.fieldType !== "TEXT") {
     return null;
   }
 
-  const handleTranslateLocale = async (targetLocale: string) => {
-    const sourceText = valuesByLocale.sv || "";
-    if (!sourceText.trim()) return;
-
-    setTranslatingLocale(targetLocale);
-    setStatusMessage(null);
-
-    try {
-      const response = await fetch("/api/cms/translate", {
-        method: "POST",
-        headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({
-          text: sourceText,
-          sourceLang: "sv",
-          targetLang: targetLocale,
-        }),
-      });
-
-      if (!response.ok) {
-        throw new Error("Translation request failed");
-      }
-
-      const data = await response.json();
-      if (data.translatedText) {
-        setValuesByLocale((prev) => ({
-          ...prev,
-          [targetLocale]: data.translatedText,
-        }));
-        setStatusMessage(
-          t("translatedSingle", {
-            locale: targetLocale.toUpperCase(),
-            provider: data.provider || "AI",
-          })
-        );
-      }
-    } catch {
-      setStatusMessage(t("translationFailed"));
-    } finally {
-      setTranslatingLocale(null);
-    }
-  };
-
-  const handleTranslateAll = async () => {
-    const sourceText = valuesByLocale.sv || "";
-    if (!sourceText.trim()) return;
-    const secondary = languages.filter((l) => l !== "sv");
-    if (secondary.length === 0) return;
-
-    setTranslatingLocale("all");
-    setStatusMessage(null);
-    try {
-      for (const loc of secondary) {
-        const response = await fetch("/api/cms/translate", {
-          method: "POST",
-          headers: { "Content-Type": "application/json" },
-          body: JSON.stringify({
-            text: sourceText,
-            sourceLang: "sv",
-            targetLang: loc,
-          }),
-        });
-        if (response.ok) {
-          const data = await response.json();
-          if (data.translatedText) {
-            setValuesByLocale((prev) => ({
-              ...prev,
-              [loc]: data.translatedText,
-            }));
-          }
-        }
-      }
-      setStatusMessage(t("translatedAll"));
-    } catch {
-      setStatusMessage(t("translationFailed"));
-    } finally {
-      setTranslatingLocale(null);
-    }
+  const handleValueChange = (locale: string, newValue: string) => {
+    setValuesByLocale((prev) => ({
+      ...prev,
+      [locale.toLowerCase()]: newValue,
+    }));
   };
 
   const handleSave = async () => {
     setIsSaving(true);
+    setStatusMessage(null);
     try {
-      const primaryContent = valuesByLocale.sv || "";
-      const secondaryTranslations: Record<string, string> = {};
-      languages.forEach((loc) => {
-        if (loc !== "sv") {
-          secondaryTranslations[loc] = valuesByLocale[loc] || "";
-        }
-      });
+      const primaryContent = valuesByLocale[primaryLocale] || "";
+
+      // Construct payload with independent per-locale values
+      const payload = {
+        pageId: selectedField.pageId,
+        nbr: selectedField.nbr,
+        valuesByLocale,
+        content: primaryContent,
+        locale: primaryLocale,
+        translations: valuesByLocale,
+        classNames: selectedField.classNames,
+        textType: selectedField.textType,
+        rows: selectedField.rows,
+        defaultLanguage: cmsContext?.urlConfig?.defaultLanguage || DEFAULT_SITE_LANGUAGE,
+      };
 
       if (onSave) {
-        await onSave({
-          pageId: selectedField.pageId,
-          nbr: selectedField.nbr,
-          content: primaryContent,
-          locale: "sv",
-          translations: secondaryTranslations,
-        });
+        await onSave(payload);
       } else {
         const res = await fetch("/api/cms/fields/text", {
           method: "POST",
           headers: { "Content-Type": "application/json" },
-          body: JSON.stringify({
-            pageId: selectedField.pageId,
-            nbr: selectedField.nbr,
-            content: primaryContent,
-            locale: "sv",
-            translations: secondaryTranslations,
-            classNames: selectedField.classNames,
-            textType: selectedField.textType,
-            rows: selectedField.rows,
-          }),
+          body: JSON.stringify(payload),
         });
 
         if (!res.ok) {
-          throw new Error("Failed to save field");
+          throw new Error("Failed to save text field");
         }
       }
+
       closeModal();
       if (typeof window !== "undefined") {
         window.location.reload();
@@ -206,12 +208,33 @@ export function TextEditModal({
     }
   };
 
-  const gridColsClass =
-    languages.length === 1
-      ? "grid-cols-1"
-      : languages.length === 2
-      ? "grid-cols-1 md:grid-cols-2"
-      : "grid-cols-1 md:grid-cols-2 xl:grid-cols-3";
+  const fieldVariant = selectedField.variant || "singleline";
+  const fieldRows = selectedField.rows || 3;
+  const fieldToolbar = selectedField.toolbar || "standard";
+  const pageLinkMap = cmsContext?.pageLinkMap;
+
+  const isSvAdmin = adminLanguage === "sv";
+  const fieldLabel = selectedField.label?.trim();
+  const modalTitle = fieldLabel
+    ? isSvAdmin
+      ? `Redigera textfält #${selectedField.nbr} - ${fieldLabel}`
+      : `Edit Textfield #${selectedField.nbr} - ${fieldLabel}`
+    : isSvAdmin
+      ? `Redigera textfält #${selectedField.nbr}`
+      : `Edit Textfield #${selectedField.nbr}`;
+
+  const formatLangCode = (loc: string) =>
+    loc ? loc.charAt(0).toUpperCase() + loc.slice(1).toLowerCase() : "";
+  const leftLangCode = formatLangCode(leftLocale);
+  const rightLangCode = formatLangCode(rightLocale);
+
+  const dialogSizeClass = isMaximized
+    ? "w-[96vw] max-w-[96vw] h-[92vh] max-h-[92vh]"
+    : showSecondaryEditor
+      ? fieldVariant === "richtext"
+        ? "max-w-5xl w-full"
+        : "max-w-4xl w-full"
+      : "max-w-2xl w-full";
 
   return (
     <Dialog
@@ -222,8 +245,11 @@ export function TextEditModal({
     >
       <DialogContent
         variant="admin"
-        size="full"
-        className="border-slate-700/90 bg-slate-900 p-6 text-white shadow-2xl"
+        size={isMaximized ? "full" : showSecondaryEditor ? "full" : "xl"}
+        className={cn(
+          "border-slate-700/90 bg-slate-900 p-6 text-white shadow-2xl transition-all flex flex-col",
+          dialogSizeClass
+        )}
         hideCloseButton
       >
         <DialogDescription className="sr-only">
@@ -231,36 +257,44 @@ export function TextEditModal({
         </DialogDescription>
 
         {/* Modal Header */}
-        <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3 border-b border-slate-800 pb-4">
+        <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3 border-b border-slate-800 pb-4 shrink-0">
           <div className="flex items-center gap-3">
             <DialogTitle className="text-lg font-semibold text-white">
-              {t("title", { nbr: selectedField.nbr })}
+              {modalTitle}
             </DialogTitle>
             <span className="rounded-md border border-sky-500/30 bg-sky-500/15 px-2.5 py-0.5 text-[11px] font-medium text-sky-300">
-              {languages.length === 1
+              {availableLanguages.length === 1
                 ? t("activeLanguage", { count: 1 })
-                : t("activeLanguages", { count: languages.length })}
+                : t("activeLanguages", { count: availableLanguages.length })}
+            </span>
+            <span className="rounded bg-slate-800 px-2 py-0.5 text-[10px] font-mono font-medium text-slate-400 uppercase">
+              {fieldVariant}
             </span>
           </div>
 
-          <div className="flex items-center gap-2">
-            {languages.length > 1 && (
-              <Button
-                type="button"
-                variant="adminSecondary"
-                size="xs"
-                onClick={handleTranslateAll}
-                disabled={
-                  translatingLocale !== null || !(valuesByLocale.sv || "").trim()
-                }
-                loading={translatingLocale === "all"}
-                loadingText={t("translatingAll")}
-                className="text-sky-300 hover:text-sky-200"
-              >
-                <Sparkles className="w-3.5 h-3.5 text-sky-400" />
-                <span>{t("translateAll")}</span>
-              </Button>
-            )}
+          <div className="flex items-center gap-1">
+            <IconButton
+              type="button"
+              variant="ghost"
+              size="xs"
+              aria-label={
+                isMaximized
+                  ? isSvAdmin
+                    ? "Återställ fönsterstorlek"
+                    : "Restore window size"
+                  : isSvAdmin
+                    ? "Maximera fönster"
+                    : "Maximize window"
+              }
+              onClick={() => setIsMaximized((prev) => !prev)}
+              className="text-slate-400 hover:bg-slate-800 hover:text-white"
+            >
+              {isMaximized ? (
+                <Minimize2 className="w-4 h-4" />
+              ) : (
+                <Maximize2 className="w-4 h-4" />
+              )}
+            </IconButton>
 
             <IconButton
               type="button"
@@ -275,75 +309,97 @@ export function TextEditModal({
           </div>
         </div>
 
-        {/* Horizontal Side-by-Side Language Columns */}
-        <div className={`mt-5 grid ${gridColsClass} gap-4`}>
-          {languages.map((loc) => {
-            const meta = LANGUAGE_META[loc] || {
-              code: loc.toUpperCase(),
-              flag: "🌐",
-              label: loc.toUpperCase(),
-            };
-            const isPrimary = loc === "sv";
-            const isThisTranslating =
-              translatingLocale === loc || translatingLocale === "all";
+        {/* Translation Control Bar (above editor panels when 2 panels are active) */}
+        {showSecondaryEditor && (
+          <div className="mt-3 flex flex-col sm:flex-row items-stretch sm:items-center gap-2 shrink-0">
+            <button
+              type="button"
+              disabled
+              aria-label={`${isSvAdmin ? "Översätt" : "Translate"} ${leftLangCode} → ${rightLangCode}`}
+              title={
+                isSvAdmin
+                  ? `Översätt ${leftLangCode} → ${rightLangCode} (Kommer senare)`
+                  : `Translate ${leftLangCode} → ${rightLangCode} (Coming soon)`
+              }
+              className="inline-flex items-center justify-center sm:justify-start gap-2 rounded-lg border border-slate-800 bg-slate-950/60 px-3 py-1.5 text-xs font-medium text-slate-400 opacity-60 cursor-not-allowed transition select-none shadow-xs"
+            >
+              <Languages className="w-3.5 h-3.5 text-slate-400 shrink-0" />
+              <span>
+                {isSvAdmin ? "Översätt" : "Translate"} {leftLangCode} → {rightLangCode}
+              </span>
+              <span className="rounded bg-slate-800/80 px-1.5 py-0.5 text-[9px] font-mono uppercase tracking-wider text-slate-400">
+                {isSvAdmin ? "Kommer senare" : "Coming soon"}
+              </span>
+            </button>
 
-            return (
-              <div
-                key={loc}
-                className={`flex flex-col rounded-xl border p-3.5 ${
-                  isPrimary
-                    ? "border-sky-500/40 bg-slate-950/80"
-                    : "border-slate-800 bg-slate-950/50"
-                }`}
-              >
-                <div className="flex items-center justify-between gap-2 mb-2.5">
-                  <label className="flex items-center gap-2 text-xs font-semibold text-slate-200">
-                    <FlagIcon code={loc} size="sm" />
-                    <span className="rounded bg-slate-800 px-1.5 py-0.5 text-[10px] font-mono text-slate-300">
-                      {meta.code}
-                    </span>
-                    <span>{meta.label}</span>
-                  </label>
+            <button
+              type="button"
+              disabled
+              aria-label={`${isSvAdmin ? "Översätt" : "Translate"} ${rightLangCode} → ${leftLangCode}`}
+              title={
+                isSvAdmin
+                  ? `Översätt ${rightLangCode} → ${leftLangCode} (Kommer senare)`
+                  : `Translate ${rightLangCode} → ${leftLangCode} (Coming soon)`
+              }
+              className="inline-flex items-center justify-center sm:justify-start gap-2 rounded-lg border border-slate-800 bg-slate-950/60 px-3 py-1.5 text-xs font-medium text-slate-400 opacity-60 cursor-not-allowed transition select-none shadow-xs"
+            >
+              <Languages className="w-3.5 h-3.5 text-slate-400 shrink-0" />
+              <span>
+                {isSvAdmin ? "Översätt" : "Translate"} {rightLangCode} → {leftLangCode}
+              </span>
+              <span className="rounded bg-slate-800/80 px-1.5 py-0.5 text-[9px] font-mono uppercase tracking-wider text-slate-400">
+                {isSvAdmin ? "Kommer senare" : "Coming soon"}
+              </span>
+            </button>
+          </div>
+        )}
 
-                  {!isPrimary && (
-                    <Button
-                      type="button"
-                      variant="adminSecondary"
-                      size="xs"
-                      onClick={() => handleTranslateLocale(loc)}
-                      disabled={
-                        translatingLocale !== null ||
-                        !(valuesByLocale.sv || "").trim()
-                      }
-                      loading={isThisTranslating}
-                      className="h-6 px-2 text-[10px] text-sky-300 hover:text-sky-200"
-                      title={t("translateSingleTooltip", { language: meta.label })}
-                    >
-                      <Sparkles className="w-3 h-3 text-sky-400" />
-                      <span>{t("aiTranslate")}</span>
-                    </Button>
-                  )}
-                </div>
+        {/* Middle Editor Zone */}
+        <div
+          className={cn(
+            "mt-3 flex-1 min-h-0 flex flex-col md:flex-row gap-3 items-stretch",
+            isMaximized ? "overflow-hidden" : "overflow-y-auto"
+          )}
+        >
+          {/* Left Editor Panel */}
+          <div className="flex-1 min-h-0 flex flex-col">
+            <TextEditorPanel
+              locale={leftLocale}
+              isPrimary={true}
+              value={valuesByLocale[leftLocale] || ""}
+              onChange={(val) => handleValueChange(leftLocale, val)}
+              variant={fieldVariant}
+              rows={fieldRows}
+              toolbar={fieldToolbar}
+              adminLanguage={adminLanguage}
+              pageLinkMap={pageLinkMap}
+              availableLocales={availableLanguages}
+              onSelectLocale={handleLeftLocaleChange}
+            />
+          </div>
 
-                <textarea
-                  rows={selectedField.rows ? Math.max(selectedField.rows, 5) : 6}
-                  value={valuesByLocale[loc] || ""}
-                  onChange={(e) =>
-                    setValuesByLocale((prev) => ({
-                      ...prev,
-                      [loc]: e.target.value,
-                    }))
-                  }
-                  placeholder={t("enterTextPlaceholder", { language: meta.label })}
-                  className="w-full flex-1 rounded-lg border border-slate-800 bg-slate-900/90 p-3 text-xs leading-relaxed text-slate-100 placeholder-slate-500 focus:border-sky-500 focus:outline-none"
-                />
-              </div>
-            );
-          })}
+          {/* Right Editor Panel */}
+          {showSecondaryEditor && (
+            <div className="flex-1 min-h-0 flex flex-col">
+              <TextEditorPanel
+                locale={rightLocale}
+                isPrimary={false}
+                value={valuesByLocale[rightLocale] || ""}
+                onChange={(val) => handleValueChange(rightLocale, val)}
+                variant={fieldVariant}
+                rows={fieldRows}
+                toolbar={fieldToolbar}
+                adminLanguage={adminLanguage}
+                pageLinkMap={pageLinkMap}
+                availableLocales={availableLanguages}
+                onSelectLocale={handleRightLocaleChange}
+              />
+            </div>
+          )}
         </div>
 
         {/* Footer */}
-        <div className="mt-6 flex flex-col sm:flex-row sm:items-center justify-between gap-3 border-t border-slate-800 pt-4">
+        <div className="mt-4 flex flex-col sm:flex-row sm:items-center justify-between gap-3 border-t border-slate-800 pt-3 shrink-0">
           <div className="text-xs text-slate-400">
             {statusMessage || t("subtitle")}
           </div>

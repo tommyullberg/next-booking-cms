@@ -1,6 +1,10 @@
 import { create } from "zustand";
 import { CMSGalleryItem } from "@cms/components/fields/types";
 import { AdminLanguage } from "@cms/constants/languages";
+import {
+  TextFieldVariant,
+  RichTextToolbarConfig,
+} from "@cms/components/rich-text/types";
 
 export type EditorMode = "normal" | "text" | "image" | "administration";
 
@@ -12,7 +16,9 @@ export interface SelectedFieldData {
   content?: string | null;
   translations?: Record<string, string>;
   textType?: string | null;
+  variant?: TextFieldVariant | null;
   rows?: number | null;
+  toolbar?: RichTextToolbarConfig | null;
   imageUrl?: string | null;
   imageId?: string | null;
   width?: number | null;
@@ -23,6 +29,7 @@ export interface SelectedFieldData {
   classNames?: string | null;
   navigationId?: string | null;
   locale?: string;
+  label?: string | null;
   galleryItems?: CMSGalleryItem[];
 }
 

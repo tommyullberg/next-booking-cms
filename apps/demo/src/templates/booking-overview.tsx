@@ -11,6 +11,8 @@ export function BookingOverviewTemplate({ page }: { page: CMSPageData }) {
         <CMSField.Text
           nbr={1}
           as="h1"
+          variant="singleline"
+          label="Rubrik (blir H1)"
           fallbackToPageTitle
           className="text-3xl md:text-5xl font-extrabold tracking-tight text-slate-900 dark:text-foreground"
         />
@@ -19,7 +21,10 @@ export function BookingOverviewTemplate({ page }: { page: CMSPageData }) {
 
         <CMSField.Text
           nbr={2}
-          as="p"
+          as="div"
+          variant="richtext"
+          toolbar="minimal"
+          label="Ingress"
           className="text-base text-slate-600 dark:text-muted-foreground leading-relaxed"
         />
       </section>
@@ -43,11 +48,16 @@ export function BookingOverviewTemplate({ page }: { page: CMSPageData }) {
         <CMSField.Text
           nbr={3}
           as="h2"
+          variant="singleline"
+          label="Sektionsrubrik"
           className="text-xl font-bold text-slate-900 dark:text-foreground"
         />
         <CMSField.Text
           nbr={4}
           as="div"
+          variant="richtext"
+          toolbar="standard"
+          label="Sektionsbeskrivning"
           className="text-sm text-slate-700 dark:text-muted-foreground leading-relaxed"
         />
       </CMSField.Group>

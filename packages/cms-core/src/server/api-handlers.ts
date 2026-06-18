@@ -38,6 +38,7 @@ import {
   savePageAction,
   deletePageAction,
   loadAdminInitialData,
+  getPageLinkMapAction,
 } from "@cms/actions/pages";
 import {
   saveSectionAction,
@@ -106,6 +107,9 @@ import {
   getCmsSettingsAction,
   saveCmsSettingsAction,
 } from "@cms/actions/settings";
+import {
+  AVAILABLE_LANGUAGES,
+} from "@cms/constants/languages";
 import { saveMailTemplateAction } from "@cms/mail";
 import { syncICalBackgroundJob, syncAllBookingObjects } from "@cms/ical";
 import { generateICalFeed } from "@cms/ical/generator";
@@ -146,8 +150,51 @@ export async function verifyAdminAuth(
 
 export async function handleSaveTextField(req: NextRequest) {
   try {
+    const auth = await verifyAdminAuth(req);
+    if (!auth.authorized) {
+      return NextResponse.json(
+        { error: auth.status === 403 ? "Forbidden" : "Unauthorized" },
+        { status: auth.status || 401 }
+      );
+    }
     const body = await req.json();
-    const result = await saveTextFieldAction(body);
+
+    // Authoritative server-side resolution of defaultLanguage from CMS settings.
+    // Overrides and ignores any client-supplied defaultLanguage to prevent forged requests.
+    // Fails closed with HTTP 503 if settings cannot be loaded or defaultLanguage is invalid or missing.
+    let settings: any;
+    try {
+      settings = await getCmsSettingsAction();
+    } catch {
+      return NextResponse.json(
+        { success: false, error: "Authoritative CMS configuration is unavailable" },
+        { status: 503 }
+      );
+    }
+
+    const rawDefaultLanguage = settings?.defaultLanguage;
+    const isSupported =
+      typeof rawDefaultLanguage === "string" &&
+      AVAILABLE_LANGUAGES.some(
+        (l) => l.locale === rawDefaultLanguage.trim().toLowerCase()
+      );
+
+    if (!isSupported) {
+      return NextResponse.json(
+        {
+          success: false,
+          error: "Authoritative site default language is invalid or missing",
+        },
+        { status: 503 }
+      );
+    }
+
+    const trustedDefaultLanguage = rawDefaultLanguage.trim().toLowerCase();
+
+    const result = await saveTextFieldAction({
+      ...body,
+      defaultLanguage: trustedDefaultLanguage,
+    });
     revalidateBookingCaches();
     return NextResponse.json({ success: true, field: result });
   } catch (err: any) {
@@ -705,6 +752,24 @@ export async function handleCmsApiRoute(
         return NextResponse.json(
           { error: err?.message || "Failed to fetch administrator preferences" },
           { status: 400, headers: NO_CACHE_HEADERS }
+        );
+      }
+    }
+    if (path === "pages/links") {
+      const auth = await verifyAdminAuth(req);
+      if (!auth.authorized) {
+        return NextResponse.json(
+          { error: auth.status === 403 ? "Forbidden" : "Unauthorized" },
+          { status: auth.status || 401, headers: NO_CACHE_HEADERS }
+        );
+      }
+      try {
+        const map = await getPageLinkMapAction({ isAdmin: true });
+        return NextResponse.json(map, { headers: NO_CACHE_HEADERS });
+      } catch (err: any) {
+        return NextResponse.json(
+          { error: err?.message || "Failed to fetch page links" },
+          { status: 500, headers: NO_CACHE_HEADERS }
         );
       }
     }
