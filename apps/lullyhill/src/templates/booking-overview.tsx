@@ -11,6 +11,7 @@ export function BookingOverviewTemplate({ page }: { page: CMSPageData }) {
         <CMSField.Text
           nbr={1}
           as="h1"
+          variant="singleline"
           label="Rubrik (blir H1)"
           fallbackToPageTitle
           className="text-3xl sm:text-4xl font-serif tracking-tight text-slate-900 dark:text-white"
@@ -20,7 +21,9 @@ export function BookingOverviewTemplate({ page }: { page: CMSPageData }) {
 
         <CMSField.Text
           nbr={2}
-          as="p"
+          as="div"
+          variant="richtext"
+          toolbar="minimal"
           label="Ingress"
           className="text-sm sm:text-base text-slate-700 dark:text-slate-300 leading-relaxed"
         />

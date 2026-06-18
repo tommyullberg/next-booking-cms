@@ -12,30 +12,33 @@ export function BookingUnitTemplate({ page }: { page: CMSPageData }) {
 
   return (
     <DemoSiteLayout page={page}>
-      <section className='space-y-4 max-w-3xl'>
+      <section className="space-y-4 max-w-3xl">
         <CMSField.Text
           nbr={1}
-          as='h1'
+          as="h1"
+          variant="singleline"
           label="Objektets rubrik"
           fallbackToPageTitle
-          className='text-3xl md:text-4xl font-extrabold tracking-tight text-slate-900 dark:text-foreground'
+          className="text-3xl md:text-4xl font-extrabold tracking-tight text-slate-900 dark:text-foreground"
         />
 
-        <div className='h-1 w-14 rounded-full bg-gradient-to-r from-sky-600 to-cyan-400' />
+        <div className="h-1 w-14 rounded-full bg-gradient-to-r from-sky-600 to-cyan-400" />
 
         <CMSField.Text
           nbr={2}
-          as='p'
+          as="div"
+          variant="richtext"
+          toolbar="minimal"
           label="Kort sammanfattning"
-          className='text-base text-slate-600 dark:text-muted-foreground leading-relaxed'
+          className="text-base text-slate-600 dark:text-muted-foreground leading-relaxed"
         />
       </section>
 
       <CMSField.Image
         nbr={1}
         alt={page.page_title}
-        wrapperClassName='overflow-hidden rounded-3xl border border-neutral-300 dark:border-border bg-neutral-100 dark:bg-card p-2 shadow-xl shadow-black/10'
-        className='w-full h-auto object-cover rounded-2xl max-h-[460px]'
+        wrapperClassName="overflow-hidden rounded-3xl border border-neutral-300 dark:border-border bg-neutral-100 dark:bg-card p-2 shadow-xl shadow-black/10"
+        className="w-full h-auto object-cover rounded-2xl max-h-[460px]"
       />
 
       <CMSField.Group
@@ -46,12 +49,15 @@ export function BookingUnitTemplate({ page }: { page: CMSPageData }) {
         <CMSField.Text
           nbr={3}
           as="h2"
+          variant="singleline"
           label="Beskrivande rubrik"
           className="text-xl font-bold tracking-tight text-slate-900 dark:text-foreground"
         />
         <CMSField.Text
           nbr={4}
           as="div"
+          variant="richtext"
+          toolbar="standard"
           label="Detaljerad beskrivning"
           className="text-sm text-slate-700 dark:text-muted-foreground leading-relaxed"
         />

@@ -16,6 +16,7 @@ export function BookingUnitTemplate({ page }: { page: CMSPageData }) {
         <CMSField.Text
           nbr={1}
           as="h1"
+          variant="singleline"
           label="Objektets rubrik"
           fallbackToPageTitle
           className="text-3xl sm:text-4xl font-serif tracking-tight text-slate-900 dark:text-white"
@@ -25,7 +26,9 @@ export function BookingUnitTemplate({ page }: { page: CMSPageData }) {
 
         <CMSField.Text
           nbr={2}
-          as="p"
+          as="div"
+          variant="richtext"
+          toolbar="minimal"
           label="Kort sammanfattning"
           className="text-sm sm:text-base text-slate-700 dark:text-slate-300 leading-relaxed"
         />
@@ -46,12 +49,15 @@ export function BookingUnitTemplate({ page }: { page: CMSPageData }) {
         <CMSField.Text
           nbr={3}
           as="h2"
+          variant="singleline"
           label="Beskrivande rubrik"
           className="text-xl font-serif text-slate-900 dark:text-white"
         />
         <CMSField.Text
           nbr={4}
           as="div"
+          variant="richtext"
+          toolbar="standard"
           label="Detaljerad beskrivning"
           className="text-sm text-slate-700 dark:text-slate-300 leading-relaxed"
         />
