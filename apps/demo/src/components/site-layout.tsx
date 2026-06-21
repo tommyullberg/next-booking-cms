@@ -6,7 +6,6 @@ import {
   InlineEditor,
   CMSQueryProvider,
   CMSPageData,
-  CMSNavigationSection,
   formatTemplateLabel,
 } from "@next-booking/cms-core";
 import { ThemeToggle } from "./theme-toggle";
@@ -33,8 +32,6 @@ export function DemoSiteLayout({
   children: React.ReactNode;
 }) {
   const [isMenuOpen, setIsMenuOpen] = useState(false);
-  const navSections: CMSNavigationSection[] = page.navigation_sections || [];
-  const rootSection = navSections.find((s) => s.is_root);
   const isHomepage = Number(page.id) === 1001;
   const templateLabel = formatTemplateLabel(
     isHomepage ? "startpage" : page.template_name || "article"
@@ -46,7 +43,7 @@ export function DemoSiteLayout({
         <div
           data-page-id={page.id}
           data-template={page.template_name}
-          className="min-h-screen bg-neutral-200 dark:bg-background text-foreground flex flex-col font-sans transition-colors duration-200"
+          className="min-h-screen bg-neutral-100 dark:bg-slate-950 text-foreground flex flex-col font-sans transition-colors duration-200"
         >
           {/* Extracted Header */}
           <SiteHeader
@@ -57,7 +54,7 @@ export function DemoSiteLayout({
           />
 
           {/* Template Main Content */}
-          <main className="flex-1 max-w-6xl w-full mx-auto px-6 py-12 space-y-12">
+          <main className="flex-1 max-w-6xl w-full mx-auto bg-neutral-50 dark:bg-slate-900/35 min-[1153px]:border-x border-neutral-300/80 dark:border-slate-800/80 px-4 sm:px-6 lg:px-8 py-5 sm:py-7 space-y-6 sm:space-y-8">
             {/* Assigned Categories (if any on this page) */}
             {page.categories && page.categories.length > 0 && (
               <div className="flex flex-wrap items-center gap-2">
