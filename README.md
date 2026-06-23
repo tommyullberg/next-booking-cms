@@ -1,15 +1,224 @@
+<div align="center">
+
 # NEXTBOOKING CMS
 
-NextBooking is a modular CMS and booking engine, built from the ground up in a Next.js environment as a decoupled system designed for our specific monorepo architecture.
+**Modular Headless CMS &amp; Direct-Booking Engine**
 
-The project uses a centralized core, packages/cms-core, which handles all backend logic, database access, security, authentication, and the administration interface itself.
+Built with Next.js 16, React 19, TypeScript, PostgreSQL 18, Prisma 7, Tailwind CSS v4, NextAuth v4, and Tiptap v3.
 
-Each unique client, such as apps/demo or apps/lullyhill, has its own frontend app within the same monorepo. These apps use the core as their engine but can customize their public design and override default configurations through unique seed scripts and environment variables.
+<p>
+  <img src="https://img.shields.io/badge/Next.js-16-000000?style=flat-square&logo=nextdotjs&logoColor=white" alt="Next.js 16" />
+  <img src="https://img.shields.io/badge/React-19-149ECA?style=flat-square&logo=react&logoColor=white" alt="React 19" />
+  <img src="https://img.shields.io/badge/TypeScript-Strict-3178C6?style=flat-square&logo=typescript&logoColor=white" alt="TypeScript Strict" />
+  <img src="https://img.shields.io/badge/PostgreSQL-18-4169E1?style=flat-square&logo=postgresql&logoColor=white" alt="PostgreSQL 18" />
+  <img src="https://img.shields.io/badge/Prisma-7-2D3748?style=flat-square&logo=prisma&logoColor=white" alt="Prisma 7" />
+  <img src="https://img.shields.io/badge/Tailwind_CSS-v4-06B6D4?style=flat-square&logo=tailwindcss&logoColor=white" alt="Tailwind CSS v4" />
+  <img src="https://img.shields.io/badge/NextAuth-v4-000000?style=flat-square&logo=auth0&logoColor=white" alt="NextAuth v4" />
+  <img src="https://img.shields.io/badge/Tiptap-v3-111827?style=flat-square" alt="Tiptap v3" />
+  <img src="https://img.shields.io/badge/next--intl-i18n-0EA5E9?style=flat-square" alt="next-intl" />
+  <img src="https://img.shields.io/badge/Zustand-5-443E38?style=flat-square" alt="Zustand 5" />
+  <img src="https://img.shields.io/badge/TanStack_Query-5-FF4154?style=flat-square&logo=reactquery&logoColor=white" alt="TanStack Query 5" />
+  <img src="https://img.shields.io/badge/Node.js-24_LTS-5FA04E?style=flat-square&logo=nodedotjs&logoColor=white" alt="Node.js 24 LTS" />
+</p>
 
-The technologies powering the platform are Next.js, React, TypeScript, PostgreSQL 18, Prisma 7, and NextAuth. Security is managed via Role-Based Access Control (RBAC) and centralized middleware that protects all administration panels from unauthenticated visitors.
+</div>
 
-## Project Status
+<br />
 
-Work in Progress.
+<img src="docs/screenshots/00-showcase-collage.png" alt="NextBooking CMS Showcase Collage" width="100%" />
 
-The foundational architecture with the database, security, and automatic seeding of initial content is in place. Current development focuses on the public frontend experience for guests, editing tools within the admin panel, and integration for synchronizing bookings via iCal.
+## Overview
+
+NextBooking CMS is a modular headless CMS and direct-booking engine built in a Next.js monorepo. All backend logic, database access, authentication, inline editing tools, booking workflows, and the administration interface live inside a centralized core package (`packages/cms-core`), while each client application (`apps/demo`, `apps/lullyhill`) provides its own public templates, design tokens, environment configuration, and isolated database seed data.
+
+---
+
+<details open>
+<summary><strong>Key Features</strong></summary>
+
+<br />
+
+- **Monorepo multi-site architecture**: Shared engine in `packages/cms-core` powering independent client apps (`apps/demo`, `apps/lullyhill`) with isolated PostgreSQL databases and custom public templates.
+- **Inline bilingual Tiptap CMS**: Click-to-edit text fields (`singleline`, `multiline`, `richtext` with `minimal`/`standard`/`full` toolbar presets), smart internal CMS links resolved dynamically by page ID, HTML source editing, DOMPurify sanitization, and side-by-side multi-language editing with swap protection.
+- **Direct booking engine &amp; two-way iCal sync**: Flexible-date availability search (`± 2 days`), seasonal pricing matrices, optional add-ons, interactive unit availability calendars with split turnover half-days, and multi-channel iCal calendar synchronization.
+- **Security &amp; RBAC**: NextAuth v4 authentication with role-based access control (`SUPERADMIN`, `ADMIN`, `EDITOR`), centralized admin route middleware, server-authoritative language validation, and API-level input validation.
+
+</details>
+
+<details open>
+<summary><strong>Tech Stack</strong></summary>
+
+<br />
+
+| Layer | Technologies |
+| --- | --- |
+| **Framework &amp; Language** | Next.js 16, React 19, TypeScript (Strict) |
+| **Styling &amp; UI** | Tailwind CSS v4, Radix UI primitives, Lucide Icons |
+| **Database &amp; ORM** | PostgreSQL 18, Prisma 7 (`@prisma/adapter-pg`) |
+| **Auth &amp; i18n** | NextAuth v4, `next-intl` |
+| **Editor &amp; Sanitization** | Tiptap v3, `isomorphic-dompurify`, `html-react-parser` |
+| **State &amp; Data Fetching** | Zustand 5, TanStack Query 5 |
+
+</details>
+
+<details>
+<summary><strong>Architecture &amp; Documentation</strong></summary>
+
+<br />
+
+```text
+next-booking-cms/
+├── apps/
+│   ├── demo/                  # Reference client site (port 3000, isolated DB)
+│   └── lullyhill/             # Production client site (port 3001, isolated DB)
+├── packages/
+│   ├── cms-core/              # Shared CMS engine, admin panel, Tiptap editor, booking & iCal logic
+│   ├── config-tailwind/       # Shared Tailwind configuration
+│   └── config-typescript/     # Shared tsconfig presets
+├── docs/
+│   ├── screenshots/           # README showcase collage & UI captures
+│   ├── architecture.md
+│   ├── booking-ical.md
+│   ├── cms-engine.md
+│   ├── database.md
+│   ├── deployment.md
+│   └── local-development.md
+└── package.json               # Turborepo workspaces & scripts
+```
+
+### Technical Guides
+
+- [Architecture](./docs/architecture.md)
+- [CMS Engine](./docs/cms-engine.md)
+- [Booking &amp; iCal](./docs/booking-ical.md)
+- [Database](./docs/database.md)
+- [Local Development](./docs/local-development.md)
+- [Deployment](./docs/deployment.md)
+
+</details>
+
+<details>
+<summary><strong>Quick Start &amp; Local Development</strong></summary>
+
+<br />
+
+```bash
+npm install
+npm --workspace=@next-booking/cms-core run db:generate
+npm run seed:demo
+npm run dev
+```
+
+By default, `apps/demo` runs on `http://localhost:3000` and `apps/lullyhill` runs on `http://localhost:3001`. See [Local Development](./docs/local-development.md) for environment variable setup and database separation details.
+
+</details>
+
+<details>
+<summary><strong>Project Status &amp; Roadmap</strong></summary>
+
+<br />
+
+Work in progress. Core CMS architecture, inline bilingual Tiptap editing, public demo templates, and the booking/iCal engine are in place.
+
+Upcoming work covers:
+
+- AI-assisted translation inside the bilingual inline editor modal.
+- iCal synchronization hardening and conflict reporting refinements.
+- Production readiness checks (containerization, object storage, transactional email, and dependency/security updates).
+
+</details>
+
+<details open>
+<summary><strong>Screenshots Gallery</strong></summary>
+
+<br />
+
+#### Public Site &amp; Visitor Booking Search
+
+Visitors can find and book stays through two complementary flows: a flexible-date multi-unit availability search (`AvailabilitySearch`) and a direct interactive unit calendar (`UnitCalendar`) on each property page.
+
+<table>
+  <tr>
+    <td width="50%" valign="top">
+      <img src="docs/screenshots/public-home-light.png" alt="Public startpage in light mode with hero banner and availability search" width="100%" />
+      <p align="center"><sub><strong>Startpage (Light Mode)</strong> &mdash; Full-bleed hero banner, neutral light theme, and overlapping flexible-date availability search</sub></p>
+    </td>
+    <td width="50%" valign="top">
+      <img src="docs/screenshots/public-search-results.png" alt="Availability search results showing matching accommodations, prices, and booking buttons" width="100%" />
+      <p align="center"><sub><strong>Flexible-Date Search Results</strong> &mdash; Multi-unit matching with guest/pet filters, <code>&plusmn; 2 days</code> alternatives, stay totals, and booking actions</sub></p>
+    </td>
+  </tr>
+  <tr>
+    <td width="50%" valign="top">
+      <img src="docs/screenshots/public-unit-dark.png" alt="Booking unit page in dark mode with hero banner, details, and availability calendar" width="100%" />
+      <p align="center"><sub><strong>Booking Unit Page (Dark Mode)</strong> &mdash; Strandvillan hero banner, capacity badges, property details, and calendar header</sub></p>
+    </td>
+    <td width="50%" valign="top">
+      <img src="docs/screenshots/public-unit-calendar.png" alt="Strandvillan unit booking calendar displaying July 2026 booked weeks and turnover days" width="100%" />
+      <p align="center"><sub><strong>Interactive Unit Calendar</strong> &mdash; July 2026 booked weeks, available periods, split half-day turnover dates, and legend</sub></p>
+    </td>
+  </tr>
+</table>
+
+<br />
+
+#### Inline Bilingual Editing
+
+<p align="center">
+  <img src="docs/screenshots/inline-editor-bilingual.png" alt="Bilingual Tiptap inline text edit modal showing Swedish and English side by side" width="88%" />
+</p>
+<p align="center"><sub><strong>Bilingual Tiptap Rich Text Modal</strong> &mdash; Side-by-side Swedish and English editors with independent locale selection, swap protection, and field labels</sub></p>
+
+<br />
+
+#### Admin Panel &mdash; CMS &amp; Booking Management
+
+<table>
+  <tr>
+    <td width="50%" valign="top">
+      <img src="docs/screenshots/admin-pages.png" alt="CMS Pages management table showing published pages and language badges" width="100%" />
+      <p align="center"><sub><strong>CMS Pages</strong> &mdash; Published pages overview with section/template badges, language indicators, and search</sub></p>
+    </td>
+    <td width="50%" valign="top">
+      <img src="docs/screenshots/admin-media.png" alt="Media and Files library showing folder hierarchy and uploaded image thumbnails" width="100%" />
+      <p align="center"><sub><strong>Media &amp; Files</strong> &mdash; Folder-organized library with drag-and-drop uploads, thumbnails, and active usage badges</sub></p>
+    </td>
+  </tr>
+  <tr>
+    <td width="50%" valign="top">
+      <img src="docs/screenshots/admin-cms-settings.png" alt="CMS System Settings displaying active guest languages and URL prefix options" width="100%" />
+      <p align="center"><sub><strong>CMS Settings</strong> &mdash; Guest language configuration, default language selection, and URL prefix strategy</sub></p>
+    </td>
+    <td width="50%" valign="top">
+      <img src="docs/screenshots/admin-bookings-dashboard.png" alt="Bookings Dashboard showing unit overview, active bookings, and channel sync controls" width="100%" />
+      <p align="center"><sub><strong>Bookings Dashboard</strong> &mdash; KPI summary cards, rental unit overview with active seasons, and iCal sync controls</sub></p>
+    </td>
+  </tr>
+  <tr>
+    <td width="50%" valign="top">
+      <img src="docs/screenshots/admin-bookings-calendar.png" alt="Admin bookings calendar displaying July 2026 reservations across three units" width="100%" />
+      <p align="center"><sub><strong>Bookings Calendar</strong> &mdash; July 2026 multi-unit reservations with color-coded bars, turnover indicators, and filters</sub></p>
+    </td>
+    <td width="50%" valign="top">
+      <img src="docs/screenshots/admin-prices-availability.png" alt="Prices and Availability 12-month year calendar for Strandvillan 2026" width="100%" />
+      <p align="center"><sub><strong>Prices &amp; Availability</strong> &mdash; Full 12-month year calendar showing active seasons, blocked periods, and ISO week numbers</sub></p>
+    </td>
+  </tr>
+  <tr>
+    <td width="50%" valign="top">
+      <img src="docs/screenshots/admin-booking-settings.png" alt="Booking Settings showing turnover day, check-in and check-out times, and lock toggles" width="100%" />
+      <p align="center"><sub><strong>Booking Settings</strong> &mdash; Weekly turnover day, check-in/out times with quick presets, and per-unit override locks</sub></p>
+    </td>
+    <td width="50%" valign="middle" align="center">
+      <sub>All screenshots captured at <code>1440&times;900</code> against the local <code>apps/demo</code> reference environment.</sub>
+    </td>
+  </tr>
+</table>
+
+</details>
+
+---
+
+<p align="center">
+  Crafted by <a href="https://github.com/tommyullberg">Tommy Ullberg</a> &middot; <a href="https://www.linkedin.com/in/tommy-ullberg/">LinkedIn</a>
+</p>
