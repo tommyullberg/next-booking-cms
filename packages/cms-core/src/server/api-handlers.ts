@@ -32,7 +32,21 @@ import {
   moveMediaFileAction,
   deleteMediaAction,
 } from "@cms/actions/media";
-import { translateText } from "@cms/ai";
+import {
+  DEFAULT_AI_REQUEST_TIMEOUT_MS,
+  appendAiTranslationLog,
+  clearAiTranslationLogs,
+  getAiProviderModels,
+  getAiTranslationAdminSettings,
+  getAiTranslationLogs,
+  isValidAiProvider,
+  localizeInternalLinksInHtml,
+  resolveAiTranslationRuntimeConfig,
+  resolveTimeoutMs,
+  saveAiTranslationSettings,
+  translateText,
+} from "@cms/ai";
+import type { AiTranslationProvider, TranslationFormat } from "@cms/ai";
 import {
   getPageByIdAction,
   savePageAction,
@@ -129,7 +143,12 @@ import { prisma } from "@cms/db";
 
 export async function verifyAdminAuth(
   req: NextRequest
-): Promise<{ authorized: boolean; identity?: string; status?: 401 | 403 }> {
+): Promise<{
+  authorized: boolean;
+  identity?: string;
+  role?: string;
+  status?: 401 | 403;
+}> {
   try {
     const token = await getToken({
       req,
@@ -138,14 +157,21 @@ export async function verifyAdminAuth(
     if (!token) {
       return { authorized: false, status: 401 };
     }
-    if (!["SUPERADMIN", "ADMIN", "EDITOR"].includes((token as any).role)) {
+    const role = typeof (token as { role?: unknown }).role === "string"
+      ? (token as { role: string }).role
+      : undefined;
+    if (!role || !["SUPERADMIN", "ADMIN", "EDITOR"].includes(role)) {
       return { authorized: false, status: 403 };
     }
     const identity = token.email || (token as any).name || (token as any).id || "admin";
-    return { authorized: true, identity };
+    return { authorized: true, identity, role };
   } catch {
     return { authorized: false, status: 401 };
   }
+}
+
+export function isAdminRole(role?: string): boolean {
+  return role === "SUPERADMIN" || role === "ADMIN";
 }
 
 export async function handleSaveTextField(req: NextRequest) {
@@ -298,15 +324,228 @@ export async function handleUploadMedia(req: NextRequest) {
   }
 }
 
+const MAX_TRANSLATION_TEXT_LENGTH = 20000;
+const SUPPORTED_TRANSLATION_LOCALES = new Set<string>(
+  AVAILABLE_LANGUAGES.map((l) => l.locale)
+);
+
+async function requireStrictAdminAuth(req: NextRequest): Promise<
+  | { authorized: true; identity?: string; role: string }
+  | { authorized: false; response: NextResponse }
+> {
+  const auth = await verifyAdminAuth(req);
+  if (!auth.authorized) {
+    return {
+      authorized: false,
+      response: NextResponse.json(
+        { error: auth.status === 403 ? "Forbidden" : "Unauthorized" },
+        { status: auth.status || 401, headers: NO_CACHE_HEADERS }
+      ),
+    };
+  }
+  if (!isAdminRole(auth.role)) {
+    return {
+      authorized: false,
+      response: NextResponse.json(
+        { error: "Forbidden" },
+        { status: 403, headers: NO_CACHE_HEADERS }
+      ),
+    };
+  }
+  return { authorized: true, identity: auth.identity, role: auth.role! };
+}
+
 export async function handleTranslate(req: NextRequest) {
-  try {
-    const body = await req.json();
-    const result = await translateText(body);
-    return NextResponse.json(result);
-  } catch (err: any) {
+  const auth = await verifyAdminAuth(req);
+  if (!auth.authorized) {
     return NextResponse.json(
-      { success: false, error: err?.message || "Translation failed" },
-      { status: 500 }
+      {
+        success: false,
+        error: auth.status === 403 ? "Forbidden" : "Unauthorized",
+      },
+      { status: auth.status || 401, headers: NO_CACHE_HEADERS }
+    );
+  }
+
+  let body: Record<string, unknown>;
+  try {
+    const parsed: unknown = await req.json();
+    if (!parsed || typeof parsed !== "object" || Array.isArray(parsed)) {
+      return NextResponse.json(
+        { success: false, error: "Invalid request body." },
+        { status: 400, headers: NO_CACHE_HEADERS }
+      );
+    }
+    body = parsed as Record<string, unknown>;
+  } catch {
+    return NextResponse.json(
+      { success: false, error: "Invalid JSON request body." },
+      { status: 400, headers: NO_CACHE_HEADERS }
+    );
+  }
+
+  const rawText = body.text;
+  if (typeof rawText !== "string" || rawText.trim().length === 0) {
+    return NextResponse.json(
+      { success: false, error: "Text is required and must be non-empty." },
+      { status: 400, headers: NO_CACHE_HEADERS }
+    );
+  }
+  if (rawText.length > MAX_TRANSLATION_TEXT_LENGTH) {
+    return NextResponse.json(
+      {
+        success: false,
+        error: `Text exceeds maximum allowed length of ${MAX_TRANSLATION_TEXT_LENGTH} characters.`,
+      },
+      { status: 400, headers: NO_CACHE_HEADERS }
+    );
+  }
+
+  const sourceLang =
+    typeof body.sourceLang === "string"
+      ? body.sourceLang.trim().toLowerCase()
+      : "";
+  const targetLang =
+    typeof body.targetLang === "string"
+      ? body.targetLang.trim().toLowerCase()
+      : "";
+  if (
+    !SUPPORTED_TRANSLATION_LOCALES.has(sourceLang) ||
+    !SUPPORTED_TRANSLATION_LOCALES.has(targetLang)
+  ) {
+    return NextResponse.json(
+      { success: false, error: "Unsupported sourceLang or targetLang locale." },
+      { status: 400, headers: NO_CACHE_HEADERS }
+    );
+  }
+
+  let format: TranslationFormat = "plain";
+  if (body.format !== undefined) {
+    if (body.format !== "plain" && body.format !== "richtext") {
+      return NextResponse.json(
+        { success: false, error: 'format must be "plain" or "richtext".' },
+        { status: 400, headers: NO_CACHE_HEADERS }
+      );
+    }
+    format = body.format;
+  }
+
+  let requestedVariantCount: 1 | 3 | undefined;
+  if (body.variantCount !== undefined) {
+    if (body.variantCount !== 1 && body.variantCount !== 3) {
+      return NextResponse.json(
+        { success: false, error: "variantCount must be 1 or 3." },
+        { status: 400, headers: NO_CACHE_HEADERS }
+      );
+    }
+    requestedVariantCount = body.variantCount;
+  }
+
+  try {
+    const config = await resolveAiTranslationRuntimeConfig({
+      variantCount: requestedVariantCount,
+    });
+
+    if (!config.enabled) {
+      return NextResponse.json(
+        {
+          success: false,
+          error: "AI translation is disabled in CMS Settings.",
+        },
+        { status: 503, headers: NO_CACHE_HEADERS }
+      );
+    }
+
+    if (!config.apiKey) {
+      return NextResponse.json(
+        {
+          success: false,
+          error:
+            "No API key configured for the selected AI translation provider.",
+        },
+        { status: 503, headers: NO_CACHE_HEADERS }
+      );
+    }
+
+    const startedAt = Date.now();
+    const result = await translateText(
+      {
+        text: rawText,
+        sourceLang,
+        targetLang,
+        format,
+        variantCount: config.variantCount,
+      },
+      config
+    );
+    const durationMs = Date.now() - startedAt;
+    const failureStatus = result.timedOut ? 504 : 502;
+
+    await appendAiTranslationLog({
+      type: "translation",
+      success: result.success,
+      provider: result.provider,
+      model: result.model || config.model || "unknown",
+      httpStatus: result.success ? 200 : failureStatus,
+      durationMs,
+      sourceLang,
+      targetLang,
+      ...(result.success ? {} : { error: result.error || "Translation provider error." }),
+    });
+
+    if (!result.success) {
+      return NextResponse.json(
+        {
+          success: false,
+          error: result.error || "Translation provider error.",
+          timedOut: Boolean(result.timedOut),
+        },
+        { status: failureStatus, headers: NO_CACHE_HEADERS }
+      );
+    }
+
+    let finalCandidates = result.candidates;
+    let finalTranslatedText = result.translatedText;
+
+    if (format === "richtext" && finalCandidates.length > 0) {
+      try {
+        const [pageLinkMap, cmsSettings] = await Promise.all([
+          getPageLinkMapAction({ isAdmin: true }),
+          getCmsSettingsAction(),
+        ]);
+        finalCandidates = finalCandidates.map((candidate) => ({
+          ...candidate,
+          text: localizeInternalLinksInHtml({
+            html: candidate.text,
+            sourceLang,
+            targetLang,
+            pageLinkMap,
+            defaultLanguage: cmsSettings.defaultLanguage,
+            urlPrefixMode: cmsSettings.defaultLanguageUrlPrefix,
+          }),
+        }));
+        finalTranslatedText = finalCandidates[0]?.text ?? result.translatedText;
+      } catch {
+        // Non-fatal: keep sanitized translation output if link metadata lookup fails.
+      }
+    }
+
+    return NextResponse.json(
+      {
+        success: true,
+        translatedText: finalTranslatedText,
+        candidates: finalCandidates,
+        provider: result.provider,
+        model: result.model,
+      },
+      { headers: NO_CACHE_HEADERS }
+    );
+  } catch (err: unknown) {
+    const message =
+      err instanceof Error ? err.message : "Translation failed.";
+    return NextResponse.json(
+      { success: false, error: message },
+      { status: 500, headers: NO_CACHE_HEADERS }
     );
   }
 }
@@ -361,6 +600,198 @@ export async function handleCmsApiRoute(
     }
     if (path === "translate") {
       return handleTranslate(req);
+    }
+    if (path === "ai/settings") {
+      const adminAuth = await requireStrictAdminAuth(req);
+      if (!adminAuth.authorized) {
+        return adminAuth.response;
+      }
+      try {
+        const body = await req.json();
+        const saved = await saveAiTranslationSettings(body);
+        revalidateBookingCaches();
+        return NextResponse.json(saved, { headers: NO_CACHE_HEADERS });
+      } catch (err: unknown) {
+        const message =
+          err instanceof Error
+            ? err.message
+            : "Failed to save AI translation settings.";
+        return NextResponse.json(
+          { error: message },
+          { status: 400, headers: NO_CACHE_HEADERS }
+        );
+      }
+    }
+    if (path === "ai/test") {
+      const adminAuth = await requireStrictAdminAuth(req);
+      if (!adminAuth.authorized) {
+        return adminAuth.response;
+      }
+      try {
+        const parsed: unknown = await req.json().catch(() => ({}));
+        if (!parsed || typeof parsed !== "object" || Array.isArray(parsed)) {
+          return NextResponse.json(
+            { success: false, error: "Invalid request body." },
+            { status: 400, headers: NO_CACHE_HEADERS }
+          );
+        }
+        const body = parsed as Record<string, unknown>;
+        let provider: AiTranslationProvider | undefined;
+        if (body.provider !== undefined) {
+          if (!isValidAiProvider(body.provider)) {
+            return NextResponse.json(
+              { success: false, error: "Unsupported AI translation provider." },
+              { status: 400, headers: NO_CACHE_HEADERS }
+            );
+          }
+          provider = body.provider;
+        }
+        if (body.model !== undefined && typeof body.model !== "string") {
+          return NextResponse.json(
+            { success: false, error: "model must be a string." },
+            { status: 400, headers: NO_CACHE_HEADERS }
+          );
+        }
+        if (body.apiKey !== undefined && typeof body.apiKey !== "string") {
+          return NextResponse.json(
+            { success: false, error: "apiKey must be a string." },
+            { status: 400, headers: NO_CACHE_HEADERS }
+          );
+        }
+
+        const config = await resolveAiTranslationRuntimeConfig({
+          provider,
+          model: typeof body.model === "string" ? body.model : undefined,
+          apiKey:
+            typeof body.apiKey === "string" && body.apiKey.trim()
+              ? body.apiKey.trim()
+              : undefined,
+          variantCount: 1,
+        });
+
+        if (!config.apiKey) {
+          return NextResponse.json(
+            {
+              success: false,
+              error:
+                "No API key configured for the selected AI translation provider.",
+            },
+            { status: 400, headers: NO_CACHE_HEADERS }
+          );
+        }
+
+        const timeoutMs =
+          typeof body.timeoutMs === "number"
+            ? resolveTimeoutMs(body.timeoutMs)
+            : config.requestTimeoutMs ?? DEFAULT_AI_REQUEST_TIMEOUT_MS;
+
+        const startedAt = Date.now();
+        const result = await translateText(
+          {
+            text: "Hello, welcome!",
+            sourceLang: "en",
+            targetLang: "sv",
+            format: "plain",
+            variantCount: 1,
+          },
+          {
+            ...config,
+            enabled: true,
+            timeoutMs,
+          }
+        );
+        const durationMs = Date.now() - startedAt;
+        const failureStatus = result.timedOut ? 504 : 502;
+
+        await appendAiTranslationLog({
+          type: "test",
+          success: result.success,
+          provider: result.provider,
+          model: result.model || config.model || "unknown",
+          httpStatus: result.success ? 200 : failureStatus,
+          durationMs,
+          sourceLang: "en",
+          targetLang: "sv",
+          ...(result.success ? {} : { error: result.error || "Translation provider test failed." }),
+        });
+
+        if (!result.success) {
+          return NextResponse.json(
+            {
+              success: false,
+              error: result.error || "Translation provider test failed.",
+              timedOut: Boolean(result.timedOut),
+              timeoutMs,
+            },
+            { status: failureStatus, headers: NO_CACHE_HEADERS }
+          );
+        }
+
+        return NextResponse.json(
+          {
+            success: true,
+            provider: result.provider,
+            model: result.model,
+            sample: result.translatedText,
+          },
+          { headers: NO_CACHE_HEADERS }
+        );
+      } catch (err: unknown) {
+        const message =
+          err instanceof Error ? err.message : "AI connection test failed.";
+        return NextResponse.json(
+          { success: false, error: message },
+          { status: 500, headers: NO_CACHE_HEADERS }
+        );
+      }
+    }
+    if (path === "ai/models") {
+      const adminAuth = await requireStrictAdminAuth(req);
+      if (!adminAuth.authorized) {
+        return adminAuth.response;
+      }
+      try {
+        const parsed: unknown = await req.json().catch(() => ({}));
+        if (!parsed || typeof parsed !== "object" || Array.isArray(parsed)) {
+          return NextResponse.json(
+            { error: "Invalid request body." },
+            { status: 400, headers: NO_CACHE_HEADERS }
+          );
+        }
+        const body = parsed as Record<string, unknown>;
+        let provider: AiTranslationProvider;
+        if (body.provider !== undefined) {
+          if (!isValidAiProvider(body.provider)) {
+            return NextResponse.json(
+              { error: "Unsupported AI translation provider." },
+              { status: 400, headers: NO_CACHE_HEADERS }
+            );
+          }
+          provider = body.provider;
+        } else {
+          const runtime = await resolveAiTranslationRuntimeConfig();
+          provider = runtime.provider;
+        }
+
+        const overrideApiKey =
+          typeof body.apiKey === "string" && body.apiKey.trim()
+            ? body.apiKey.trim()
+            : undefined;
+
+        const modelsResult = await getAiProviderModels({
+          provider,
+          forceRefresh: Boolean(body.forceRefresh),
+          overrideApiKey,
+        });
+        return NextResponse.json(modelsResult, { headers: NO_CACHE_HEADERS });
+      } catch (err: unknown) {
+        const message =
+          err instanceof Error ? err.message : "Failed to fetch AI models.";
+        return NextResponse.json(
+          { error: message },
+          { status: 500, headers: NO_CACHE_HEADERS }
+        );
+      }
     }
     if (path === "mail-templates") {
       const body = await req.json();
@@ -821,6 +1252,91 @@ export async function handleCmsApiRoute(
       const settings = await getCmsSettingsAction();
       return NextResponse.json(settings, { headers: NO_CACHE_HEADERS });
     }
+    if (path === "ai/settings") {
+      const adminAuth = await requireStrictAdminAuth(req);
+      if (!adminAuth.authorized) {
+        return adminAuth.response;
+      }
+      try {
+        const settings = await getAiTranslationAdminSettings();
+        return NextResponse.json(settings, { headers: NO_CACHE_HEADERS });
+      } catch (err: unknown) {
+        const message =
+          err instanceof Error
+            ? err.message
+            : "Failed to load AI translation settings.";
+        return NextResponse.json(
+          { error: message },
+          { status: 500, headers: NO_CACHE_HEADERS }
+        );
+      }
+    }
+    if (path === "ai/logs") {
+      const adminAuth = await requireStrictAdminAuth(req);
+      if (!adminAuth.authorized) {
+        return adminAuth.response;
+      }
+      try {
+        const limitParam = req.nextUrl.searchParams.get("limit");
+        const parsedLimit = limitParam ? parseInt(limitParam, 10) : undefined;
+        const settings = await getAiTranslationAdminSettings();
+        const result = await getAiTranslationLogs({
+          limit:
+            parsedLimit && Number.isFinite(parsedLimit) && parsedLimit > 0
+              ? parsedLimit
+              : undefined,
+          activeProvider: settings.provider,
+          activeModel: settings.model,
+        });
+        return NextResponse.json(result, { headers: NO_CACHE_HEADERS });
+      } catch (err: unknown) {
+        const message =
+          err instanceof Error
+            ? err.message
+            : "Failed to load AI translation logs.";
+        return NextResponse.json(
+          { error: message },
+          { status: 500, headers: NO_CACHE_HEADERS }
+        );
+      }
+    }
+    if (path === "ai/models") {
+      const adminAuth = await requireStrictAdminAuth(req);
+      if (!adminAuth.authorized) {
+        return adminAuth.response;
+      }
+      try {
+        const rawProvider = req.nextUrl.searchParams.get("provider");
+        let provider: AiTranslationProvider;
+        if (rawProvider !== null && rawProvider.trim() !== "") {
+          const normalized = rawProvider.trim().toLowerCase();
+          if (!isValidAiProvider(normalized)) {
+            return NextResponse.json(
+              { error: "Unsupported AI translation provider." },
+              { status: 400, headers: NO_CACHE_HEADERS }
+            );
+          }
+          provider = normalized;
+        } else {
+          const runtime = await resolveAiTranslationRuntimeConfig();
+          provider = runtime.provider;
+        }
+        const forceRefresh =
+          req.nextUrl.searchParams.get("refresh") === "true";
+        const modelsResult = await getAiProviderModels({
+          provider,
+          forceRefresh,
+        });
+        return NextResponse.json(modelsResult, { headers: NO_CACHE_HEADERS });
+      } catch (err: unknown) {
+        const message =
+          err instanceof Error ? err.message : "Failed to fetch AI models.";
+        return NextResponse.json(
+          { error: message },
+          { status: 500, headers: NO_CACHE_HEADERS }
+        );
+      }
+    }
     if (path === "media/folders") {
       try {
         const folders = await getMediaFoldersAction();
@@ -950,6 +1466,28 @@ export async function handleCmsApiRoute(
   }
 
   if (method === "DELETE") {
+    if (path === "ai/logs") {
+      const adminAuth = await requireStrictAdminAuth(req);
+      if (!adminAuth.authorized) {
+        return adminAuth.response;
+      }
+      try {
+        await clearAiTranslationLogs();
+        return NextResponse.json(
+          { success: true },
+          { headers: NO_CACHE_HEADERS }
+        );
+      } catch (err: unknown) {
+        const message =
+          err instanceof Error
+            ? err.message
+            : "Failed to clear AI translation logs.";
+        return NextResponse.json(
+          { error: message },
+          { status: 500, headers: NO_CACHE_HEADERS }
+        );
+      }
+    }
     if (path === "fields/image" || path.startsWith("fields/image/")) {
       return handleDeleteImageField(req);
     }

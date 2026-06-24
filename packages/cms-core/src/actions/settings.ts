@@ -14,8 +14,10 @@ import {
   GallerySettings,
   BookingSettings,
   DEFAULT_BOOKING_SETTINGS,
+  DEFAULT_AI_TRANSLATION_SETTINGS,
   DefaultLanguageUrlPrefix,
 } from "@cms/types/settings";
+import { getAiTranslationPublicSettings } from "@cms/ai/config";
 
 export type { CmsSettingsData, GallerySettings, BookingSettings };
 
@@ -162,6 +164,13 @@ export async function getCmsSettingsAction(): Promise<CmsSettingsData> {
       }
     }
 
+    let aiTranslation = { ...DEFAULT_AI_TRANSLATION_SETTINGS };
+    try {
+      aiTranslation = await getAiTranslationPublicSettings();
+    } catch {
+      // Fallback to default AI settings so the settings page remains usable on transient errors.
+    }
+
     return {
       activeLanguages,
       defaultLanguage,
@@ -169,6 +178,7 @@ export async function getCmsSettingsAction(): Promise<CmsSettingsData> {
       adminLanguage,
       gallerySettings,
       bookingSettings,
+      aiTranslation,
     };
 }
 
