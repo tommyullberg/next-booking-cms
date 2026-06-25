@@ -83,4 +83,5 @@ export {
   GalleryEditModal,
 };
 export * from "./text-editor-panel";
+export * from "./translation-candidates-panel";
 export * from "./use-secondary-locale";

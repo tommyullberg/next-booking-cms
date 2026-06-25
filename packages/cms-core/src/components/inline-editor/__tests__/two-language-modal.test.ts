@@ -1,6 +1,17 @@
 import { describe, it } from "node:test";
 import assert from "node:assert/strict";
 import { SECONDARY_LOCALE_STORAGE_KEY } from "../use-secondary-locale";
+import {
+  classifyTranslationError,
+  isTranslationSourceEmpty,
+  resolveTargetOverlayMinHeightClass,
+  shouldShowCandidatesPanel,
+} from "../text-edit-modal";
+import {
+  CANDIDATES_VIEW_MODE_STORAGE_KEY,
+  readStoredCandidatesViewMode,
+  resolveCandidateLabel,
+} from "../translation-candidates-panel";
 import { saveTextFieldAction } from "../../../actions/fields";
 import { prisma } from "@cms/db";
 import { handleSaveTextField } from "@cms/server/api-handlers";
@@ -870,6 +881,163 @@ describe("Phase 3: Two-Language TextEditModal and Independent Persistence", () =
       const svDe = resolveTranslationButtons("sv", "de", "sv");
       assert.strictEqual(svDe.leftToRight, "Översätt Sv → De");
       assert.strictEqual(svDe.rightToLeft, "Översätt De → Sv");
+    });
+
+    it("10. isTranslationSourceEmpty handles plain and richtext content accurately", () => {
+      assert.strictEqual(isTranslationSourceEmpty("", "singleline"), true);
+      assert.strictEqual(isTranslationSourceEmpty("   \n\t ", "multiline"), true);
+      assert.strictEqual(isTranslationSourceEmpty("Hello", "singleline"), false);
+      assert.strictEqual(isTranslationSourceEmpty("<p></p>", "richtext"), true);
+      assert.strictEqual(isTranslationSourceEmpty("<p><br></p>", "richtext"), true);
+      assert.strictEqual(isTranslationSourceEmpty("<p>&nbsp; &nbsp;</p>", "richtext"), true);
+      assert.strictEqual(isTranslationSourceEmpty("<div>\n  <p></p>\n</div>", "richtext"), true);
+      assert.strictEqual(isTranslationSourceEmpty("<p>Välkommen</p>", "richtext"), false);
+      assert.strictEqual(isTranslationSourceEmpty("<p><strong>Hi</strong></p>", "richtext"), false);
+    });
+
+    it("11. shouldShowCandidatesPanel shows panel only for 2 or more candidates", () => {
+      assert.strictEqual(shouldShowCandidatesPanel([]), false);
+      assert.strictEqual(shouldShowCandidatesPanel([{ text: "One" }]), false);
+      assert.strictEqual(
+        shouldShowCandidatesPanel([{ text: "One", style: "natural" }, { text: "Two", style: "concise" }]),
+        true
+      );
+      assert.strictEqual(
+        shouldShowCandidatesPanel([
+          { text: "One", style: "natural" },
+          { text: "Two", style: "inviting" },
+          { text: "Three", style: "concise" },
+        ]),
+        true
+      );
+    });
+
+    it("12. Translation button disabled state resolution reflects availability, source content, busy, and saving", () => {
+      function isTranslateButtonDisabled({
+        aiEnabled,
+        sourceValue,
+        variant,
+        isTranslating,
+        isSaving,
+      }: {
+        aiEnabled: boolean;
+        sourceValue: string;
+        variant: string;
+        isTranslating: boolean;
+        isSaving: boolean;
+      }) {
+        return (
+          !aiEnabled ||
+          isTranslationSourceEmpty(sourceValue, variant) ||
+          isTranslating ||
+          isSaving
+        );
+      }
+
+      assert.strictEqual(
+        isTranslateButtonDisabled({
+          aiEnabled: false,
+          sourceValue: "Hej",
+          variant: "singleline",
+          isTranslating: false,
+          isSaving: false,
+        }),
+        true
+      );
+      assert.strictEqual(
+        isTranslateButtonDisabled({
+          aiEnabled: true,
+          sourceValue: "<p>&nbsp;</p>",
+          variant: "richtext",
+          isTranslating: false,
+          isSaving: false,
+        }),
+        true
+      );
+      assert.strictEqual(
+        isTranslateButtonDisabled({
+          aiEnabled: true,
+          sourceValue: "Hej",
+          variant: "singleline",
+          isTranslating: true,
+          isSaving: false,
+        }),
+        true
+      );
+      assert.strictEqual(
+        isTranslateButtonDisabled({
+          aiEnabled: true,
+          sourceValue: "Hej",
+          variant: "singleline",
+          isTranslating: false,
+          isSaving: true,
+        }),
+        true
+      );
+      assert.strictEqual(
+        isTranslateButtonDisabled({
+          aiEnabled: true,
+          sourceValue: "<p>Välkommen</p>",
+          variant: "richtext",
+          isTranslating: false,
+          isSaving: false,
+        }),
+        false
+      );
+    });
+
+    it("13. resolveCandidateLabel honors AI labels and falls back to Alt. N when missing", () => {
+      assert.strictEqual(resolveCandidateLabel("natural", 0, false), "Natural");
+      assert.strictEqual(resolveCandidateLabel("inviting", 1, true), "Inbjudande");
+      assert.strictEqual(resolveCandidateLabel("concise", 2, true), "Kortfattad");
+      assert.strictEqual(resolveCandidateLabel("formal", 0, true), "Formell");
+      assert.strictEqual(resolveCandidateLabel("playful", 1, false), "Playful");
+      assert.strictEqual(resolveCandidateLabel(undefined, 0, true), "Alt. 1");
+      assert.strictEqual(resolveCandidateLabel("", 1, false), "Alt. 2");
+      assert.strictEqual(resolveCandidateLabel("   ", 2, true), "Alt. 3");
+    });
+
+    it("14. classifyTranslationError maps 503, timeout, 429, and generic errors", () => {
+      assert.strictEqual(
+        classifyTranslationError('Gemini API error (503): UNAVAILABLE high demand', false),
+        "overloaded"
+      );
+      assert.strictEqual(
+        classifyTranslationError("Request failed", true),
+        "timeout"
+      );
+      assert.strictEqual(
+        classifyTranslationError("The operation was aborted due to timeout", false),
+        "timeout"
+      );
+      assert.strictEqual(
+        classifyTranslationError("Gemini API error (429): You exceeded your current quota", false),
+        "rate_limit"
+      );
+      assert.strictEqual(
+        classifyTranslationError("Unexpected error", false),
+        "generic"
+      );
+    });
+
+    it("15. resolveTargetOverlayMinHeightClass gives adequate room for singleline, multiline, and richtext", () => {
+      assert.strictEqual(
+        resolveTargetOverlayMinHeightClass("singleline"),
+        "min-h-[280px]"
+      );
+      assert.strictEqual(
+        resolveTargetOverlayMinHeightClass("multiline"),
+        "min-h-[300px]"
+      );
+      assert.strictEqual(
+        resolveTargetOverlayMinHeightClass("richtext"),
+        "min-h-[320px]"
+      );
+    });
+
+    it("16. readStoredCandidatesViewMode defaults to arrows in non-browser/empty environments", () => {
+      assert.strictEqual(CANDIDATES_VIEW_MODE_STORAGE_KEY, "cms_ai_candidates_view_mode");
+      assert.strictEqual(readStoredCandidatesViewMode(), "arrows");
     });
   });
 });
