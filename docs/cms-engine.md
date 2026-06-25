@@ -181,7 +181,7 @@ Rich text editing and public rendering live in `packages/cms-core/src/components
 
 ### Smart Internal Linking & `pageLinkMap`
 
-- `CustomLink`: Extends Tiptap's `Link` mark to register and persist stable internal CMS metadata attributes: `data-cms-link-type="page"`, `data-page-id`, and `data-page-locale`.
+- `CustomLink`: Extends Tiptap's `Link` mark to register and persist stable internal CMS metadata attributes: `data-cms-link-type="page"`, `data-page-id`, and `data-page-locale`. Overrides `parseHTML()` and `renderHTML()` so `href`-less internal CMS page links loaded from storage are preserved as active link marks in Tiptap instead of being silently dropped by the default `a[href]` rule.
 - `SmartLinkModal`: Unified modal for internal CMS pages (with live search and required target-locale selection from the page's active languages) as well as external `https://`/`http://`, `mailto:`, and `tel:` links. Blocks protocol-relative (`//...`) and unsafe URL schemes. When opened from `RichTextEditor`, the editor captures a ProseMirror `SelectionBookmark` so the link mark is restored cleanly onto the exact original selection after modal interaction.
 - Server-side `pageLinkMap` loading: `getPageLinkMapAction({ isAdmin })` fetches page link metadata in a single Prisma query (no N+1 lookups) and maps entries by both numeric and string ID. For public visitors (`isAdmin: false`), server-side visibility rules (`isPageVisibleToVisitor`) and active-language translation filtering prevent unpublished or inactive locale metadata from leaking. Administrators (`isAdmin: true`) receive all pages so links can be prepared for draft or scheduled content.
 
@@ -213,44 +213,29 @@ When an administrator is authenticated, a floating dock appears at the bottom of
 
 Dedicated modal dialogs handle rich interactions using shared Radix UI `Dialog` components, standard `FormField` containers, and `ConfirmProvider`:
 
-- `TextEditModal`: Supports `singleline`, `multiline`, and `richtext` editing with bilingual side-by-side `TextEditorPanel` views. Features independent per-column locale dropdowns with automatic language swap when selecting the duplicate locale, SSR-safe secondary language preference persistence under `cms_preferred_secondary_locale` (`useSecondaryLocale`), responsive layout with maximize/restore sizing (`96vw` / `92vh`), and server-authoritative `defaultLanguage` fail-closed persistence (the API returns HTTP `503` if site settings cannot be loaded or `defaultLanguage` is missing/invalid). Directional AI translation buttons are currently prepared in the header bar above the editor panels (disabled with a coming-soon label until the upcoming AI translation phase).
+- `TextEditModal`: Supports `singleline`, `multiline`, and `richtext` editing with bilingual side-by-side `TextEditorPanel` views. Features independent per-column locale dropdowns with automatic language swap when selecting the duplicate locale, SSR-safe secondary language preference persistence under `cms_preferred_secondary_locale` (`useSecondaryLocale`), responsive layout with maximize/restore sizing (`96vw` / `92vh`), and server-authoritative `defaultLanguage` fail-closed persistence (the API returns HTTP `503` if site settings cannot be loaded or `defaultLanguage` is missing/invalid). Directional AI translation buttons sit directly above their respective editor columns (left-aligned for left-to-right, right-aligned on desktop for right-to-left) and stay highlighted in emerald green while translating or displaying suggestions. Suggestions open in `TranslationCandidatesPanel` as an overlay over the target editor panel (defaulting to `Arrows` mode before `List`, persisted in `localStorage` under `cms_ai_candidates_view_mode`), keeping the source editor unobstructed, confirming before overwriting non-empty target content, and never auto-saving to the database. HTTP `503`, timeout, and `429` errors show concise actionable messages with an inline `Try again` / `Försök igen` button.
 - `ImageEditModal`: Provides Media Library folder navigation, image uploads, external URL inputs, and alt text configuration.
 - `GalleryEditModal`: Provides multi-image upload dropzone, 2-level folder filtering, drag-and-drop sorting, localized captions, and modal maximize/restore sizing.
 
-## AI Translation Module with Cascading Fallback
+## AI Translation Module (Admin-Configured Provider)
 
-To streamline multi-language operations, `packages/cms-core/src/ai/` implements a three-tier resilient translation engine:
+`packages/cms-core/src/ai/` provides a single-provider AI translation engine with no cross-provider fallback chain. Administrators configure their preferred provider, model, alternative count (1 or 3), and API key directly in CMS Settings (`AiTranslationSettingsCard`), or provide credentials via environment variables.
 
-```text
-[Client / Editor triggers translation]
-                  │
-                  ▼
-   ┌─────────────────────────────┐
-   │ 1. Google Gemini 1.5 Flash  │───(Success)───► Completed
-   └─────────────────────────────┘
-                  │ (Error or missing API key)
-                  ▼
-   ┌─────────────────────────────┐
-   │ 2. LibreTranslate (Local)   │───(Success)───► Completed
-   └─────────────────────────────┘
-                  │ (Error or unreachable host)
-                  ▼
-   ┌─────────────────────────────┐
-   │ 3. Hugging Face Inference   │───(Success)───► Completed
-   └─────────────────────────────┘
-                  │ (All providers failed)
-                  ▼
-       [Throws Structured Error]
-```
+### Supported Providers
 
-Tier 1: Google Gemini 1.5 Flash (Primary)
-High-quality, context-aware translations preserving HTML/Markdown markup structures and tone.
+- **Google Gemini** (`GEMINI_API_KEY`): Uses `x-goog-api-key` header (never query string), JSON candidate output, default `gemini-flash-lite-latest` (evergreen rolling alias available on both Free and Paid tiers, no hardcoded version numbers).
+- **OpenAI** (`OPENAI_API_KEY`): Chat Completions API with `response_format: { type: "json_object" }`; model list is fetched dynamically after an API key is configured (no hardcoded version defaults).
+- **Anthropic Claude** (`ANTHROPIC_API_KEY`): Messages API with `anthropic-version: 2023-06-01`; model list is fetched dynamically after an API key is configured (no hardcoded version defaults).
+- **DeepL** (`DEEPL_API_KEY`): Automatically selects free (`:fx`) vs pro host, sends `tag_handling: "html"` for `richtext`, and returns a single direct translation (`quality_optimized` or `latency_optimized`).
 
-Tier 2: LibreTranslate (First Fallback)
-Open-source self-hostable translation server fallback.
+### Key Capabilities & Security
 
-Tier 3: Hugging Face Inference (Second Fallback)
-Public inference API using models like Helsinki-NLP/opus-mt.
+- **Encrypted API key storage**: Admin-saved keys are encrypted at rest in the `settings` table with AES-256-GCM (`v1:<iv>:<tag>:<ciphertext>`, derived from `CMS_ENCRYPTION_KEY` or `NEXTAUTH_SECRET`). Public `GET /api/cms/settings` exposes only non-sensitive metadata (`enabled`, `provider`, `model`, `variantCount`, `configured`). Switching providers clears any stored key for the previous provider.
+- **Dynamic text-only model discovery (persistent cache + manual refresh)**: `GET`/`POST /api/cms/ai/models` fetches live models per provider, strictly filters to active text-generation models (excluding image/Nano Banana, audio/Lyria, transcribe, omni, live, decision, agent, and retired legacy Gemini 1.x/2.x models), caches them persistently in `ai_translation_models_cache` until an administrator clicks Refresh models (zero automatic upstream calls on settings page visit), avoids hardcoded numbered versions in fallbacks (Gemini keeps rolling `*-latest` aliases; OpenAI/Anthropic start empty until a key is saved), and refreshes automatically once when saving a new API key.
+- **Test & Status panel with bounded activity log**: CMS Settings displays the explicitly saved model badge (plus an unsaved-change indicator), a configurable `Request Timeout` select (`20s`, `35s`, `60s`, `90s`, `120s`, used for both connection tests and translations), a dedicated Test & Status section showing the 4 latest timestamps (`yyyy-MM-dd HH:mm:ss` for test success/error and translation success/error), a bounded 150-entry activity log (`ai_translation_logs`) with expand/collapse and clear actions, and a one-click Retry with double timeout button (up to 140s) on timeout errors.
+- **Adaptive 1–3 translation suggestions**: Prompts request between 1 and 3 genuinely distinct translations when enabled, avoiding padded duplicates on short titles or single words. Style labels (e.g. `natural`, `inviting`, `concise`, `formal`) are requested only when genuinely distinct and sanitized server-side; candidates without a label fall back to `Alt. 1`, `Alt. 2`, `Alt. 3`. If a provider returns 1 translation (or DeepL is active), it is applied directly after confirming overwrite of non-empty target content; when 2–3 suggestions are returned, `TranslationCandidatesPanel` renders safe compact previews directly over the target editor panel (defaulting to `Arrows` view before `List`, persisted in `localStorage`).
+- **HTML, Smart Link preservation & automatic link localization**: For `richtext` fields, prompts prohibit inventing or removing links and instruct the model to translate visible text inside existing `<a>` tags while leaving link attributes intact. After sanitization via `sanitizeRichTextHtml()`, `localizeInternalLinksInHtml()` (`packages/cms-core/src/ai/link-localizer.ts`) inspects internal links against `pageLinkMap`: CMS smart links (`data-cms-link-type="page"` / `data-page-id`) have `data-page-locale` and `href` updated to the matching active target-language page when available, and root-relative paths (e.g. `/sv/om-oss` or `/om-oss`, preserving query strings and `#hash` fragments) are rewritten to the target-language URL (e.g. `/en/about`) when that page exists and is active in the target language. External URLs, `mailto:`, `tel:`, and unmatched or unavailable links are left untouched.
+- **Endpoint authorization**: `POST /api/cms/translate` requires `SUPERADMIN`, `ADMIN`, or `EDITOR` (`verifyAdminAuth`) and validates locales, format, and text length (`<= 20,000` chars). `GET`/`POST /api/cms/ai/settings`, `POST /api/cms/ai/test`, and `GET`/`POST /api/cms/ai/models` are restricted to `SUPERADMIN` and `ADMIN`.
 
 ## URL Routing, Slugs & Multilingual Architecture
 

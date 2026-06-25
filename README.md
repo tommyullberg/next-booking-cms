@@ -39,9 +39,10 @@ NextBooking CMS is a modular headless CMS and direct-booking engine built in a N
 <br />
 
 - **Monorepo multi-site architecture**: Shared engine in `packages/cms-core` powering independent client apps (`apps/demo`, `apps/lullyhill`) with isolated PostgreSQL databases and custom public templates.
-- **Inline bilingual Tiptap CMS**: Click-to-edit text fields (`singleline`, `multiline`, `richtext` with `minimal`/`standard`/`full` toolbar presets), smart internal CMS links resolved dynamically by page ID, HTML source editing, DOMPurify sanitization, and side-by-side multi-language editing with swap protection.
+- **Inline bilingual Tiptap CMS**: Click-to-edit text fields (`singleline`, `multiline`, `richtext` with `minimal`/`standard`/`full` toolbar presets), smart internal CMS links resolved dynamically by page ID (including `href`-less link preservation in Tiptap), HTML source editing, DOMPurify sanitization, and side-by-side multi-language editing with swap protection.
+- **AI-assisted translation &amp; smart link localization**: Admin-configured single-provider translation (Google Gemini, OpenAI, Anthropic Claude, DeepL) with AES-256-GCM encrypted API keys, dynamic text-only model discovery with persistent caching, configurable request timeouts, and a Test &amp; Status activity log. Directional editor buttons open a compact target-panel overlay (`Arrows`/`List`, persisted in `localStorage`) with 1–3 adaptive suggestions, honest optional style labels, overwrite confirmation, and retryable 503/429/timeout handling. A deterministic HTML link localizer automatically maps both CMS page-ID smart links and root-relative `/locale/slug` links (preserving query strings and hash fragments) to the matching active target-language page.
 - **Direct booking engine &amp; two-way iCal sync**: Flexible-date availability search (`± 2 days`), seasonal pricing matrices, optional add-ons, interactive unit availability calendars with split turnover half-days, and multi-channel iCal calendar synchronization.
-- **Security &amp; RBAC**: NextAuth v4 authentication with role-based access control (`SUPERADMIN`, `ADMIN`, `EDITOR`), centralized admin route middleware, server-authoritative language validation, and API-level input validation.
+- **Security &amp; RBAC**: NextAuth v4 authentication with role-based access control (`SUPERADMIN`, `ADMIN`, `EDITOR`), centralized admin route middleware, AES-256-GCM secret encryption for admin-stored provider keys, server-authoritative language validation, API-level input validation, and 231 unit tests across 52 suites.
 
 </details>
 
@@ -57,6 +58,7 @@ NextBooking CMS is a modular headless CMS and direct-booking engine built in a N
 | **Database &amp; ORM** | PostgreSQL 18, Prisma 7 (`@prisma/adapter-pg`) |
 | **Auth &amp; i18n** | NextAuth v4, `next-intl` |
 | **Editor &amp; Sanitization** | Tiptap v3, `isomorphic-dompurify`, `html-react-parser` |
+| **AI Translation** | Google Gemini, OpenAI, Anthropic Claude, DeepL (AES-256-GCM key storage) |
 | **State &amp; Data Fetching** | Zustand 5, TanStack Query 5 |
 
 </details>
@@ -72,7 +74,7 @@ next-booking-cms/
 │   ├── demo/                  # Reference client site (port 3000, isolated DB)
 │   └── lullyhill/             # Production client site (port 3001, isolated DB)
 ├── packages/
-│   ├── cms-core/              # Shared CMS engine, admin panel, Tiptap editor, booking & iCal logic
+│   ├── cms-core/              # Shared CMS engine, admin panel, Tiptap editor, AI translation, booking & iCal logic
 │   ├── config-tailwind/       # Shared Tailwind configuration
 │   └── config-typescript/     # Shared tsconfig presets
 ├── docs/
@@ -118,11 +120,11 @@ By default, `apps/demo` runs on `http://localhost:3000` and `apps/lullyhill` run
 
 <br />
 
-Work in progress. Core CMS architecture, inline bilingual Tiptap editing, public demo templates, and the booking/iCal engine are in place.
+Work in progress. Core CMS architecture, inline bilingual Tiptap editing, AI-assisted translation with smart link localization, public demo templates, the booking/iCal engine, and 231 unit tests (52 suites) are in place.
 
 Upcoming work covers:
 
-- AI-assisted translation inside the bilingual inline editor modal.
+- Public visitor language switcher respecting per-page active languages and localized menu filtering.
 - iCal synchronization hardening and conflict reporting refinements.
 - Production readiness checks (containerization, object storage, transactional email, and dependency/security updates).
 
@@ -162,12 +164,20 @@ Visitors can find and book stays through two complementary flows: a flexible-dat
 
 <br />
 
-#### Inline Bilingual Editing
+#### Inline Bilingual Editing &amp; AI Translation
 
-<p align="center">
-  <img src="docs/screenshots/inline-editor-bilingual.png" alt="Bilingual Tiptap inline text edit modal showing Swedish and English side by side" width="88%" />
-</p>
-<p align="center"><sub><strong>Bilingual Tiptap Rich Text Modal</strong> &mdash; Side-by-side Swedish and English editors with independent locale selection, swap protection, and field labels</sub></p>
+<table>
+  <tr>
+    <td width="50%" valign="top">
+      <img src="docs/screenshots/inline-editor-bilingual.png" alt="Bilingual Tiptap inline text edit modal on /om-oss with Swedish smart link and empty English editor" width="100%" />
+      <p align="center"><sub><strong>Bilingual Tiptap Rich Text Modal</strong> &mdash; Side-by-side Swedish and English editors on <code>/om-oss</code> with preserved blue smart internal links, independent locale selectors, field labels, and aligned translation controls</sub></p>
+    </td>
+    <td width="50%" valign="top">
+      <img src="docs/screenshots/inline-editor-ai-translation.png" alt="Active AI translation suggestions overlay in Arrows mode with localized link" width="100%" />
+      <p align="center"><sub><strong>AI Translation Suggestions Overlay (Arrows Mode)</strong> &mdash; Active green <code>Translate Sv &rarr; En</code> button, compact 12px rich-text suggestions directly over the target panel, automatic internal link localization (<code>our accommodations</code>), and source editor unobstructed</sub></p>
+    </td>
+  </tr>
+</table>
 
 <br />
 
@@ -209,11 +219,14 @@ Visitors can find and book stays through two complementary flows: a flexible-dat
       <img src="docs/screenshots/admin-booking-settings.png" alt="Booking Settings showing turnover day, check-in and check-out times, and lock toggles" width="100%" />
       <p align="center"><sub><strong>Booking Settings</strong> &mdash; Weekly turnover day, check-in/out times with quick presets, and per-unit override locks</sub></p>
     </td>
-    <td width="50%" valign="middle" align="center">
-      <sub>All screenshots captured at <code>1440&times;900</code> against the local <code>apps/demo</code> reference environment.</sub>
+    <td width="50%" valign="top">
+      <img src="docs/screenshots/admin-ai-translation-settings.png" alt="AI Translation settings card showing provider, request timeout, masked API key, cached text model, and Test & Status panel" width="100%" />
+      <p align="center"><sub><strong>AI Translation Settings &amp; Status</strong> &mdash; Single-provider setup, Request Timeout selector, encrypted masked API key, filtered text-only model discovery, and Test &amp; Status panel</sub></p>
     </td>
   </tr>
 </table>
+
+<p align="center"><sub>All screenshots captured at <code>1440&times;900</code> against the local <code>apps/demo</code> reference environment.</sub></p>
 
 </details>
 
