@@ -209,3 +209,44 @@
   color: #38bdf8;
   border: 1px solid #1e293b;
 }
+
+/* Compact preview modifier (e.g. AI translation candidate overlay) */
+.cms-rich-text.cms-rich-text-compact {
+  font-size: 0.75rem;
+  line-height: 1.125rem;
+  color: #e2e8f0;
+}
+
+.cms-rich-text.cms-rich-text-compact h2,
+.cms-rich-text.cms-rich-text-compact h3,
+.cms-rich-text.cms-rich-text-compact h4 {
+  font-size: 0.75rem;
+  line-height: 1.125rem;
+  font-weight: 600;
+  margin-top: 0.5rem;
+  margin-bottom: 0.25rem;
+  color: #ffffff;
+}
+
+.cms-rich-text.cms-rich-text-compact p {
+  margin-top: 0;
+  margin-bottom: 0.375rem;
+  line-height: 1.125rem;
+}
+
+.cms-rich-text.cms-rich-text-compact ul,
+.cms-rich-text.cms-rich-text-compact ol {
+  margin-top: 0.25rem;
+  margin-bottom: 0.375rem;
+  padding-left: 1.125rem;
+}
+
+.cms-rich-text.cms-rich-text-compact li {
+  margin-top: 0.125rem;
+  margin-bottom: 0.125rem;
+  line-height: 1.125rem;
+}
+
+.cms-rich-text.cms-rich-text-compact a {
+  color: #38bdf8;
+}

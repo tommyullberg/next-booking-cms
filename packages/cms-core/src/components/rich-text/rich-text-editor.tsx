@@ -249,7 +249,7 @@ export function RichTextEditor({
         adminLanguage={adminLanguage}
         activeEditorLocale={activeEditorLocale}
         onSave={handleSaveSmartLink}
-        onRemove={initialLinkData?.href ? handleRemoveSmartLink : undefined}
+        onRemove={initialLinkData?.href || initialLinkData?.pageId ? handleRemoveSmartLink : undefined}
       />
     </div>
   );

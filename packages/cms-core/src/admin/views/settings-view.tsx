@@ -32,6 +32,7 @@ import {
   DEFAULT_GALLERY_SETTINGS,
   DefaultLanguageUrlPrefix,
 } from "@cms/types/settings";
+import { AiTranslationSettingsCard } from "../components/ai-translation-settings-card";
 
 export interface SettingsViewProps {
   activeLanguages: string[];
@@ -164,7 +165,8 @@ export function SettingsView({
     (selectedDefaultLanguage === "sv" ? "en" : "sv");
 
   return (
-    <form onSubmit={handleSave} className="space-y-6 max-w-4xl pb-12">
+    <div className="space-y-6 max-w-4xl pb-12">
+      <form onSubmit={handleSave} className="space-y-6">
       {/* Header */}
       <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4 border-b border-slate-800 pb-5">
         <div>
@@ -687,6 +689,10 @@ export function SettingsView({
           )}
         </Button>
       </div>
-    </form>
+      </form>
+
+      {/* Independent AI Translation Settings Card (outside outer form) */}
+      <AiTranslationSettingsCard />
+    </div>
   );
 }

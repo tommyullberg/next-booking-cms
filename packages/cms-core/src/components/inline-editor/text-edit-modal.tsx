@@ -1,6 +1,6 @@
 "use client";
 
-import React, { useState, useEffect, useMemo } from "react";
+import React, { useState, useEffect, useMemo, useRef } from "react";
 import { useTranslations } from "next-intl";
 import { useEditorStore } from "@cms/state/editor-store";
 import {
@@ -9,8 +9,12 @@ import {
   Maximize2,
   Minimize2,
   Languages,
+  Loader2,
+  RefreshCw,
 } from "lucide-react";
 import {
+  Alert,
+  AlertDescription,
   Button,
   Dialog,
   DialogContent,
@@ -18,14 +22,104 @@ import {
   DialogTitle,
   IconButton,
 } from "@cms/components/ui";
+import { useConfirm } from "@cms/components/confirm";
 import { cn } from "@cms/utils/cn";
 import { useCMSPageOptional } from "@cms/components/fields/provider";
 import { DEFAULT_SITE_LANGUAGE } from "@cms/constants/languages";
+import { CmsSettingsData } from "@cms/types/settings";
+import {
+  AiTranslationProvider,
+  TranslationCandidate,
+  TranslationResponse,
+} from "@cms/ai/types";
+import { TextFieldVariant } from "@cms/components/rich-text";
 import { useSecondaryLocale } from "./use-secondary-locale";
 import { TextEditorPanel } from "./text-editor-panel";
+import { TranslationCandidatesPanel } from "./translation-candidates-panel";
+
+/**
+ * Returns true when a source field value has no meaningful text content to translate.
+ * For richtext fields, HTML tags, &nbsp; entities, and whitespace are stripped first.
+ */
+export function isTranslationSourceEmpty(value: string, variant: string): boolean {
+  if (!value) return true;
+  if (variant === "richtext") {
+    const stripped = value
+      .replace(/<[^>]*>/g, " ")
+      .replace(/&nbsp;/gi, " ")
+      .replace(/\s+/g, " ")
+      .trim();
+    return stripped.length === 0;
+  }
+  return value.trim().length === 0;
+}
+
+/**
+ * Returns true when multiple translation candidates should be presented in the selector panel.
+ */
+export function shouldShowCandidatesPanel(candidates: TranslationCandidate[]): boolean {
+  return candidates.length >= 2;
+}
+
+export type TranslationErrorKind =
+  | "timeout"
+  | "overloaded"
+  | "rate_limit"
+  | "generic";
+
+/**
+ * Classifies upstream AI translation errors so the UI can show concise, actionable copy.
+ */
+export function classifyTranslationError(
+  rawError: string | undefined,
+  timedOut: boolean | undefined
+): TranslationErrorKind {
+  const message = rawError || "";
+  if (timedOut || /timeout|aborted/i.test(message)) {
+    return "timeout";
+  }
+  if (/\b503\b|UNAVAILABLE|high demand|overloaded/i.test(message)) {
+    return "overloaded";
+  }
+  if (/\b429\b|quota|rate limit/i.test(message)) {
+    return "rate_limit";
+  }
+  return "generic";
+}
+
+/**
+ * Ensures short editor panels have enough vertical room when overlaid with candidate suggestions.
+ */
+export function resolveTargetOverlayMinHeightClass(
+  variant: TextFieldVariant
+): string {
+  if (variant === "singleline") {
+    return "min-h-[280px]";
+  }
+  if (variant === "multiline") {
+    return "min-h-[300px]";
+  }
+  return "min-h-[320px]";
+}
+
+interface PendingCandidatesState {
+  sourceLocale: string;
+  targetLocale: string;
+  directionLabel: string;
+  directionShort: string;
+  provider: AiTranslationProvider;
+  model?: string;
+  candidates: TranslationCandidate[];
+}
+
+interface FailedTranslationTarget {
+  sourceLocale: string;
+  targetLocale: string;
+}
 
 export interface TextEditModalProps {
   activeLanguages?: string[];
+  aiTranslationEnabled?: boolean;
   onSave?: (data: {
     pageId: number | string;
     nbr: number;
@@ -38,15 +132,63 @@ export interface TextEditModalProps {
 
 export function TextEditModal({
   activeLanguages: propLanguages,
+  aiTranslationEnabled: propAiTranslationEnabled,
   onSave,
 }: TextEditModalProps) {
   const t = useTranslations("inlineEditor.textModal");
   const tCommon = useTranslations("common");
+  const { confirm } = useConfirm();
   const { isModalOpen, selectedField, closeModal, adminLanguage } = useEditorStore();
   const cmsContext = useCMSPageOptional();
 
   const [isSaving, setIsSaving] = useState(false);
   const [statusMessage, setStatusMessage] = useState<string | null>(null);
+
+  // AI translation availability & runtime state
+  const [fetchedAiEnabled, setFetchedAiEnabled] = useState<boolean>(false);
+  const hasFetchedAiStatusRef = useRef(false);
+  const translationRequestIdRef = useRef(0);
+  const [translatingDirection, setTranslatingDirection] = useState<string | null>(null);
+  const [translationError, setTranslationError] = useState<string | null>(null);
+  const [lastFailedTranslation, setLastFailedTranslation] =
+    useState<FailedTranslationTarget | null>(null);
+  const [pendingCandidates, setPendingCandidates] =
+    useState<PendingCandidatesState | null>(null);
+
+  const isAiTranslationAvailable =
+    propAiTranslationEnabled !== undefined
+      ? propAiTranslationEnabled
+      : fetchedAiEnabled;
+
+  // Fetch public-safe AI translation availability once when modal opens without explicit prop
+  useEffect(() => {
+    if (!isModalOpen) return;
+    if (propAiTranslationEnabled !== undefined) return;
+    if (hasFetchedAiStatusRef.current) return;
+
+    hasFetchedAiStatusRef.current = true;
+    let cancelled = false;
+
+    async function fetchAiAvailability() {
+      try {
+        const res = await fetch("/api/cms/settings", { method: "GET" });
+        if (!res.ok || cancelled) return;
+        const data = (await res.json()) as Partial<CmsSettingsData>;
+        if (!cancelled) {
+          setFetchedAiEnabled(
+            Boolean(data?.aiTranslation?.enabled && data?.aiTranslation?.configured)
+          );
+        }
+      } catch {
+        // Ignore silently — keep translate buttons disabled
+      }
+    }
+
+    fetchAiAvailability();
+    return () => {
+      cancelled = true;
+    };
+  }, [isModalOpen, propAiTranslationEnabled]);
 
   // 1. Available active languages for the page
   const availableLanguages: string[] = useMemo(() => {
@@ -97,11 +239,28 @@ export function TextEditModal({
   const [rightLocale, setRightLocale] = useState<string>(secondaryLocale);
   const [isMaximized, setIsMaximized] = useState(false);
 
+  const clearTranslationUiState = () => {
+    translationRequestIdRef.current++;
+    setTranslatingDirection(null);
+    setTranslationError(null);
+    setLastFailedTranslation(null);
+    setPendingCandidates(null);
+  };
+
   // Sync local state when primary/secondary defaults change (e.g. new field selected)
   useEffect(() => {
     setLeftLocale(primaryLocale);
     setRightLocale(secondaryLocale);
   }, [primaryLocale, secondaryLocale, selectedField?.fieldId, selectedField?.nbr]);
+
+  // Clear translation errors and pending candidates when modal closes or selected field changes
+  useEffect(() => {
+    if (!isModalOpen) {
+      clearTranslationUiState();
+      return;
+    }
+    clearTranslationUiState();
+  }, [isModalOpen, selectedField?.fieldId, selectedField?.nbr]);
 
   // Swap handler for left column:
   const handleLeftLocaleChange = (newLocale: string) => {
@@ -110,6 +269,7 @@ export function TextEditModal({
       setRightLocale(leftLocale);
     }
     setLeftLocale(norm);
+    clearTranslationUiState();
   };
 
   // Swap handler for right column:
@@ -120,6 +280,7 @@ export function TextEditModal({
     }
     setRightLocale(norm);
     setSecondaryLocale(norm);
+    clearTranslationUiState();
   };
 
   const showSecondaryEditor =
@@ -228,6 +389,184 @@ export function TextEditModal({
   const leftLangCode = formatLangCode(leftLocale);
   const rightLangCode = formatLangCode(rightLocale);
 
+  const leftValue = valuesByLocale[leftLocale] || "";
+  const rightValue = valuesByLocale[rightLocale] || "";
+  const isLeftSourceEmpty = isTranslationSourceEmpty(leftValue, fieldVariant);
+  const isRightSourceEmpty = isTranslationSourceEmpty(rightValue, fieldVariant);
+  const isTranslating = translatingDirection !== null;
+  const translationFormat: "plain" | "richtext" =
+    fieldVariant === "richtext" ? "richtext" : "plain";
+
+  const leftToRightDirection = `${leftLocale}->${rightLocale}`;
+  const rightToLeftDirection = `${rightLocale}->${leftLocale}`;
+  const leftToRightLabel = `${isSvAdmin ? "Översätt" : "Translate"} ${leftLangCode} → ${rightLangCode}`;
+  const rightToLeftLabel = `${isSvAdmin ? "Översätt" : "Translate"} ${rightLangCode} → ${leftLangCode}`;
+
+  const isLeftToRightDisabled =
+    !isAiTranslationAvailable || isLeftSourceEmpty || isTranslating || isSaving;
+  const isRightToLeftDisabled =
+    !isAiTranslationAvailable || isRightSourceEmpty || isTranslating || isSaving;
+
+  const isLeftToRightActive =
+    translatingDirection === leftToRightDirection ||
+    (pendingCandidates?.sourceLocale === leftLocale &&
+      pendingCandidates?.targetLocale === rightLocale);
+  const isRightToLeftActive =
+    translatingDirection === rightToLeftDirection ||
+    (pendingCandidates?.sourceLocale === rightLocale &&
+      pendingCandidates?.targetLocale === leftLocale);
+
+  const getTranslateButtonTitle = (
+    label: string,
+    sourceLangCode: string,
+    isSourceEmpty: boolean
+  ): string => {
+    if (!isAiTranslationAvailable) {
+      return t("translateTooltipDisabled");
+    }
+    if (isSourceEmpty) {
+      return t("sourceEmptyTooltip", { language: sourceLangCode });
+    }
+    return label;
+  };
+
+  const applyTranslationToLocale = async (
+    targetLocale: string,
+    translatedText: string
+  ): Promise<boolean> => {
+    const normalizedTarget = targetLocale.toLowerCase();
+    const existingValue = valuesByLocale[normalizedTarget] || "";
+    const targetHasContent = !isTranslationSourceEmpty(existingValue, fieldVariant);
+
+    if (targetHasContent) {
+      const confirmed = await confirm({
+        title: t("translateOverwriteTitle"),
+        description: t("translateOverwriteDescription", {
+          language: formatLangCode(normalizedTarget),
+        }),
+        confirmLabel: t("translateOverwriteConfirm"),
+        variant: "warning",
+      });
+      if (!confirmed) {
+        return false;
+      }
+    }
+
+    handleValueChange(normalizedTarget, translatedText);
+    return true;
+  };
+
+  const handleTranslate = async (sourceLocale: string, targetLocale: string) => {
+    const sourceKey = sourceLocale.toLowerCase();
+    const targetKey = targetLocale.toLowerCase();
+    const sourceValue = valuesByLocale[sourceKey] || "";
+
+    if (
+      !isAiTranslationAvailable ||
+      isTranslationSourceEmpty(sourceValue, fieldVariant)
+    ) {
+      return;
+    }
+
+    const directionKey = `${sourceKey}->${targetKey}`;
+    const sourceCode = formatLangCode(sourceKey);
+    const targetCode = formatLangCode(targetKey);
+    const directionShort = `${sourceCode} → ${targetCode}`;
+    const directionLabel = `${isSvAdmin ? "Översätt" : "Translate"} ${directionShort}`;
+    const requestId = ++translationRequestIdRef.current;
+
+    setTranslationError(null);
+    setLastFailedTranslation(null);
+    setPendingCandidates(null);
+    setTranslatingDirection(directionKey);
+
+    const applyClassifiedError = (
+      rawError: string | undefined,
+      timedOut: boolean | undefined
+    ) => {
+      setLastFailedTranslation({
+        sourceLocale: sourceKey,
+        targetLocale: targetKey,
+      });
+      const kind = classifyTranslationError(rawError, timedOut);
+      if (kind === "overloaded") {
+        setTranslationError(t("translateErrorOverloaded"));
+      } else if (kind === "timeout") {
+        setTranslationError(t("translateErrorTimeout"));
+      } else if (kind === "rate_limit") {
+        setTranslationError(t("translateErrorRateLimit"));
+      } else {
+        setTranslationError(rawError || t("translationFailed"));
+      }
+    };
+
+    try {
+      const res = await fetch("/api/cms/translate", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({
+          text: sourceValue,
+          sourceLang: sourceKey,
+          targetLang: targetKey,
+          format: translationFormat,
+        }),
+      });
+
+      const data = (await res.json().catch(() => null)) as TranslationResponse | null;
+      if (requestId !== translationRequestIdRef.current) return;
+
+      if (!res.ok || !data?.success) {
+        applyClassifiedError(data?.error, Boolean(data?.timedOut) || res.status === 504);
+        return;
+      }
+
+      const rawCandidates =
+        Array.isArray(data.candidates) && data.candidates.length > 0
+          ? data.candidates
+          : data.translatedText
+            ? [{ text: data.translatedText }]
+            : [];
+
+      if (rawCandidates.length === 0) {
+        applyClassifiedError(undefined, false);
+        return;
+      }
+
+      if (shouldShowCandidatesPanel(rawCandidates)) {
+        setPendingCandidates({
+          sourceLocale: sourceKey,
+          targetLocale: targetKey,
+          directionLabel,
+          directionShort,
+          provider: data.provider,
+          model: data.model,
+          candidates: rawCandidates,
+        });
+        return;
+      }
+
+      await applyTranslationToLocale(targetKey, rawCandidates[0].text);
+    } catch {
+      if (requestId !== translationRequestIdRef.current) return;
+      applyClassifiedError(undefined, false);
+    } finally {
+      if (requestId === translationRequestIdRef.current) {
+        setTranslatingDirection(null);
+      }
+    }
+  };
+
+  const handleApplyCandidate = async (candidate: TranslationCandidate) => {
+    if (!pendingCandidates) return;
+    const applied = await applyTranslationToLocale(
+      pendingCandidates.targetLocale,
+      candidate.text
+    );
+    if (applied) {
+      setPendingCandidates(null);
+    }
+  };
+
   const dialogSizeClass = isMaximized
     ? "w-[96vw] max-w-[96vw] h-[92vh] max-h-[92vh]"
     : showSecondaryEditor
@@ -309,48 +648,41 @@ export function TextEditModal({
           </div>
         </div>
 
-        {/* Translation Control Bar (above editor panels when 2 panels are active) */}
-        {showSecondaryEditor && (
-          <div className="mt-3 flex flex-col sm:flex-row items-stretch sm:items-center gap-2 shrink-0">
-            <button
-              type="button"
-              disabled
-              aria-label={`${isSvAdmin ? "Översätt" : "Translate"} ${leftLangCode} → ${rightLangCode}`}
-              title={
-                isSvAdmin
-                  ? `Översätt ${leftLangCode} → ${rightLangCode} (Kommer senare)`
-                  : `Translate ${leftLangCode} → ${rightLangCode} (Coming soon)`
-              }
-              className="inline-flex items-center justify-center sm:justify-start gap-2 rounded-lg border border-slate-800 bg-slate-950/60 px-3 py-1.5 text-xs font-medium text-slate-400 opacity-60 cursor-not-allowed transition select-none shadow-xs"
+        {/* Translation Error Alert (when 2 panels are active) */}
+        {showSecondaryEditor && translationError && (
+          <div className="mt-3 shrink-0">
+            <Alert
+              variant="destructive"
+              className="py-2.5 px-3"
+              onClose={() => {
+                setTranslationError(null);
+                setLastFailedTranslation(null);
+              }}
             >
-              <Languages className="w-3.5 h-3.5 text-slate-400 shrink-0" />
-              <span>
-                {isSvAdmin ? "Översätt" : "Translate"} {leftLangCode} → {rightLangCode}
-              </span>
-              <span className="rounded bg-slate-800/80 px-1.5 py-0.5 text-[9px] font-mono uppercase tracking-wider text-slate-400">
-                {isSvAdmin ? "Kommer senare" : "Coming soon"}
-              </span>
-            </button>
-
-            <button
-              type="button"
-              disabled
-              aria-label={`${isSvAdmin ? "Översätt" : "Translate"} ${rightLangCode} → ${leftLangCode}`}
-              title={
-                isSvAdmin
-                  ? `Översätt ${rightLangCode} → ${leftLangCode} (Kommer senare)`
-                  : `Translate ${rightLangCode} → ${leftLangCode} (Coming soon)`
-              }
-              className="inline-flex items-center justify-center sm:justify-start gap-2 rounded-lg border border-slate-800 bg-slate-950/60 px-3 py-1.5 text-xs font-medium text-slate-400 opacity-60 cursor-not-allowed transition select-none shadow-xs"
-            >
-              <Languages className="w-3.5 h-3.5 text-slate-400 shrink-0" />
-              <span>
-                {isSvAdmin ? "Översätt" : "Translate"} {rightLangCode} → {leftLangCode}
-              </span>
-              <span className="rounded bg-slate-800/80 px-1.5 py-0.5 text-[9px] font-mono uppercase tracking-wider text-slate-400">
-                {isSvAdmin ? "Kommer senare" : "Coming soon"}
-              </span>
-            </button>
+              <AlertDescription className="flex flex-col sm:flex-row sm:items-center justify-between gap-2">
+                <div>
+                  <span className="font-semibold">{t("translateErrorTitle")}:</span>{" "}
+                  {translationError}
+                </div>
+                {lastFailedTranslation && !isTranslating && !isSaving && (
+                  <Button
+                    type="button"
+                    variant="adminSecondary"
+                    size="xs"
+                    onClick={() =>
+                      handleTranslate(
+                        lastFailedTranslation.sourceLocale,
+                        lastFailedTranslation.targetLocale
+                      )
+                    }
+                    className="h-6 px-2.5 text-[11px] shrink-0 self-end sm:self-center"
+                  >
+                    <RefreshCw className="w-3 h-3" />
+                    <span>{t("retryTranslate")}</span>
+                  </Button>
+                )}
+              </AlertDescription>
+            </Alert>
           </div>
         )}
 
@@ -361,39 +693,171 @@ export function TextEditModal({
             isMaximized ? "overflow-hidden" : "overflow-y-auto"
           )}
         >
-          {/* Left Editor Panel */}
-          <div className="flex-1 min-h-0 flex flex-col">
-            <TextEditorPanel
-              locale={leftLocale}
-              isPrimary={true}
-              value={valuesByLocale[leftLocale] || ""}
-              onChange={(val) => handleValueChange(leftLocale, val)}
-              variant={fieldVariant}
-              rows={fieldRows}
-              toolbar={fieldToolbar}
-              adminLanguage={adminLanguage}
-              pageLinkMap={pageLinkMap}
-              availableLocales={availableLanguages}
-              onSelectLocale={handleLeftLocaleChange}
-            />
-          </div>
+          {/* Left Editor Column */}
+          <div className="flex-1 min-h-0 flex flex-col gap-2">
+            {showSecondaryEditor && (
+              <button
+                type="button"
+                disabled={isLeftToRightDisabled}
+                aria-label={leftToRightLabel}
+                aria-pressed={isLeftToRightActive}
+                title={getTranslateButtonTitle(
+                  leftToRightLabel,
+                  leftLangCode,
+                  isLeftSourceEmpty
+                )}
+                onClick={() => handleTranslate(leftLocale, rightLocale)}
+                className={cn(
+                  "self-start inline-flex items-center justify-center sm:justify-start gap-2 rounded-lg border px-3 py-1.5 text-xs font-medium transition select-none shadow-xs shrink-0",
+                  isLeftToRightActive
+                    ? "border-emerald-500/60 bg-emerald-500/15 text-emerald-200 hover:bg-emerald-500/20 hover:border-emerald-400/70 cursor-pointer"
+                    : isLeftToRightDisabled
+                      ? "border-slate-800 bg-slate-950/60 text-slate-400 opacity-60 cursor-not-allowed"
+                      : "border-slate-700/80 bg-slate-900/80 text-slate-200 hover:bg-slate-800 hover:text-white hover:border-sky-500/40 cursor-pointer"
+                )}
+              >
+                {translatingDirection === leftToRightDirection ? (
+                  <Loader2 className="w-3.5 h-3.5 text-emerald-400 animate-spin shrink-0" />
+                ) : (
+                  <Languages
+                    className={cn(
+                      "w-3.5 h-3.5 shrink-0",
+                      isLeftToRightActive
+                        ? "text-emerald-400"
+                        : isLeftToRightDisabled
+                          ? "text-slate-400"
+                          : "text-sky-400"
+                    )}
+                  />
+                )}
+                <span>
+                  {translatingDirection === leftToRightDirection
+                    ? `${t("translatingLabel")} ${leftLangCode} → ${rightLangCode}`
+                    : leftToRightLabel}
+                </span>
+              </button>
+            )}
 
-          {/* Right Editor Panel */}
-          {showSecondaryEditor && (
-            <div className="flex-1 min-h-0 flex flex-col">
+            <div
+              className={cn(
+                "relative flex-1 min-h-0 flex flex-col",
+                pendingCandidates?.targetLocale === leftLocale &&
+                  !isMaximized &&
+                  resolveTargetOverlayMinHeightClass(fieldVariant)
+              )}
+            >
               <TextEditorPanel
-                locale={rightLocale}
-                isPrimary={false}
-                value={valuesByLocale[rightLocale] || ""}
-                onChange={(val) => handleValueChange(rightLocale, val)}
+                locale={leftLocale}
+                isPrimary={true}
+                value={valuesByLocale[leftLocale] || ""}
+                onChange={(val) => handleValueChange(leftLocale, val)}
                 variant={fieldVariant}
                 rows={fieldRows}
                 toolbar={fieldToolbar}
                 adminLanguage={adminLanguage}
                 pageLinkMap={pageLinkMap}
                 availableLocales={availableLanguages}
-                onSelectLocale={handleRightLocaleChange}
+                onSelectLocale={handleLeftLocaleChange}
               />
+              {pendingCandidates && pendingCandidates.targetLocale === leftLocale && (
+                <TranslationCandidatesPanel
+                  directionLabel={pendingCandidates.directionLabel}
+                  directionShort={pendingCandidates.directionShort}
+                  provider={pendingCandidates.provider}
+                  model={pendingCandidates.model}
+                  candidates={pendingCandidates.candidates}
+                  format={translationFormat}
+                  pageLinkMap={pageLinkMap}
+                  isSvAdmin={isSvAdmin}
+                  onApply={handleApplyCandidate}
+                  onDismiss={() => setPendingCandidates(null)}
+                  disabled={isSaving}
+                />
+              )}
+            </div>
+          </div>
+
+          {/* Right Editor Column */}
+          {showSecondaryEditor && (
+            <div className="flex-1 min-h-0 flex flex-col gap-2">
+              <button
+                type="button"
+                disabled={isRightToLeftDisabled}
+                aria-label={rightToLeftLabel}
+                aria-pressed={isRightToLeftActive}
+                title={getTranslateButtonTitle(
+                  rightToLeftLabel,
+                  rightLangCode,
+                  isRightSourceEmpty
+                )}
+                onClick={() => handleTranslate(rightLocale, leftLocale)}
+                className={cn(
+                  "self-start md:self-end inline-flex items-center justify-center sm:justify-start gap-2 rounded-lg border px-3 py-1.5 text-xs font-medium transition select-none shadow-xs shrink-0",
+                  isRightToLeftActive
+                    ? "border-emerald-500/60 bg-emerald-500/15 text-emerald-200 hover:bg-emerald-500/20 hover:border-emerald-400/70 cursor-pointer"
+                    : isRightToLeftDisabled
+                      ? "border-slate-800 bg-slate-950/60 text-slate-400 opacity-60 cursor-not-allowed"
+                      : "border-slate-700/80 bg-slate-900/80 text-slate-200 hover:bg-slate-800 hover:text-white hover:border-sky-500/40 cursor-pointer"
+                )}
+              >
+                {translatingDirection === rightToLeftDirection ? (
+                  <Loader2 className="w-3.5 h-3.5 text-emerald-400 animate-spin shrink-0" />
+                ) : (
+                  <Languages
+                    className={cn(
+                      "w-3.5 h-3.5 shrink-0",
+                      isRightToLeftActive
+                        ? "text-emerald-400"
+                        : isRightToLeftDisabled
+                          ? "text-slate-400"
+                          : "text-sky-400"
+                    )}
+                  />
+                )}
+                <span>
+                  {translatingDirection === rightToLeftDirection
+                    ? `${t("translatingLabel")} ${rightLangCode} → ${leftLangCode}`
+                    : rightToLeftLabel}
+                </span>
+              </button>
+
+              <div
+                className={cn(
+                  "relative flex-1 min-h-0 flex flex-col",
+                  pendingCandidates?.targetLocale === rightLocale &&
+                    !isMaximized &&
+                    resolveTargetOverlayMinHeightClass(fieldVariant)
+                )}
+              >
+                <TextEditorPanel
+                  locale={rightLocale}
+                  isPrimary={false}
+                  value={valuesByLocale[rightLocale] || ""}
+                  onChange={(val) => handleValueChange(rightLocale, val)}
+                  variant={fieldVariant}
+                  rows={fieldRows}
+                  toolbar={fieldToolbar}
+                  adminLanguage={adminLanguage}
+                  pageLinkMap={pageLinkMap}
+                  availableLocales={availableLanguages}
+                  onSelectLocale={handleRightLocaleChange}
+                />
+                {pendingCandidates && pendingCandidates.targetLocale === rightLocale && (
+                  <TranslationCandidatesPanel
+                    directionLabel={pendingCandidates.directionLabel}
+                    directionShort={pendingCandidates.directionShort}
+                    provider={pendingCandidates.provider}
+                    model={pendingCandidates.model}
+                    candidates={pendingCandidates.candidates}
+                    format={translationFormat}
+                    pageLinkMap={pageLinkMap}
+                    isSvAdmin={isSvAdmin}
+                    onApply={handleApplyCandidate}
+                    onDismiss={() => setPendingCandidates(null)}
+                    disabled={isSaving}
+                  />
+                )}
+              </div>
             </div>
           )}
         </div>
