@@ -57,6 +57,15 @@ export function CMSPageProvider({
     const effectivePageLinkMap: PageLinkMap | undefined =
       propPageLinkMap || (page as any).page_link_map;
 
+    const effectiveUrlConfig: CMSPageUrlConfig | undefined =
+      urlConfig ||
+      (page.language_context
+        ? {
+            defaultLanguage: page.language_context.defaultLanguage,
+            urlPrefixMode: page.language_context.urlPrefixMode,
+          }
+        : undefined);
+
     const resolveInternalPageUrl = (
       pageId: number | string,
       targetLocale?: string
@@ -65,8 +74,8 @@ export function CMSPageProvider({
         pageId,
         locale: targetLocale || locale,
         pageLinkMap: effectivePageLinkMap,
-        defaultLanguage: urlConfig?.defaultLanguage,
-        urlPrefixMode: urlConfig?.urlPrefixMode,
+        defaultLanguage: effectiveUrlConfig?.defaultLanguage,
+        urlPrefixMode: effectiveUrlConfig?.urlPrefixMode,
       });
     };
 
@@ -103,7 +112,9 @@ export function CMSPageProvider({
     const getLocalizedContent = (field?: CMSPageField): string | null => {
       if (!field) return null;
       const targetLocale = (locale || "sv").toLowerCase();
-      const defLang = (urlConfig?.defaultLanguage || DEFAULT_SITE_LANGUAGE).toLowerCase();
+      const defLang = (
+        effectiveUrlConfig?.defaultLanguage || DEFAULT_SITE_LANGUAGE
+      ).toLowerCase();
 
       if (field.translations && field.translations.length > 0) {
         const translation = field.translations.find(
@@ -141,7 +152,7 @@ export function CMSPageProvider({
       locale,
       gallerySettings,
       pageLinkMap: effectivePageLinkMap,
-      urlConfig,
+      urlConfig: effectiveUrlConfig,
       resolveInternalPageUrl,
       getField,
       getGalleryItems,

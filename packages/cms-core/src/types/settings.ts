@@ -127,6 +127,28 @@ export const DEFAULT_AI_TRANSLATION_SETTINGS: AiTranslationPublicSettings = {
   configured: false,
 };
 
+export type LanguageSwitcherUnavailableBehavior = "hide" | "home-fallback";
+
+export interface LanguageSwitcherSettings {
+  unavailablePageBehavior: LanguageSwitcherUnavailableBehavior;
+  showWhenSinglePageLanguage: boolean;
+}
+
+export const DEFAULT_LANGUAGE_SWITCHER_SETTINGS: LanguageSwitcherSettings = {
+  unavailablePageBehavior: "hide",
+  showWhenSinglePageLanguage: false,
+};
+
+export interface NavigationLanguageSettings {
+  showUntranslatedSections: boolean;
+  showUntranslatedSubpages: boolean;
+}
+
+export const DEFAULT_NAVIGATION_LANGUAGE_SETTINGS: NavigationLanguageSettings = {
+  showUntranslatedSections: false,
+  showUntranslatedSubpages: false,
+};
+
 export interface CmsSettingsData {
   activeLanguages: string[];
   defaultLanguage?: SupportedLocale;
@@ -134,6 +156,8 @@ export interface CmsSettingsData {
   adminLanguage: AdminLanguage;
   gallerySettings: GallerySettings;
   bookingSettings?: BookingSettings;
+  languageSwitcherSettings?: LanguageSwitcherSettings;
+  navigationLanguageSettings?: NavigationLanguageSettings;
   aiTranslation?: AiTranslationPublicSettings;
 }
 

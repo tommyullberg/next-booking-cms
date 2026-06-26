@@ -14,12 +14,22 @@ import {
   GallerySettings,
   BookingSettings,
   DEFAULT_BOOKING_SETTINGS,
+  LanguageSwitcherSettings,
+  DEFAULT_LANGUAGE_SWITCHER_SETTINGS,
+  NavigationLanguageSettings,
+  DEFAULT_NAVIGATION_LANGUAGE_SETTINGS,
   DEFAULT_AI_TRANSLATION_SETTINGS,
   DefaultLanguageUrlPrefix,
 } from "@cms/types/settings";
 import { getAiTranslationPublicSettings } from "@cms/ai/config";
 
-export type { CmsSettingsData, GallerySettings, BookingSettings };
+export type {
+  CmsSettingsData,
+  GallerySettings,
+  BookingSettings,
+  LanguageSwitcherSettings,
+  NavigationLanguageSettings,
+};
 
 export async function getCmsSettingsAction(): Promise<CmsSettingsData> {
   const rows = await prisma.setting.findMany({
@@ -32,6 +42,8 @@ export async function getCmsSettingsAction(): Promise<CmsSettingsData> {
             "admin_language",
             "gallery_settings",
             "booking_settings",
+            "language_switcher_settings",
+            "navigation_language_settings",
           ],
         },
       },
@@ -43,6 +55,8 @@ export async function getCmsSettingsAction(): Promise<CmsSettingsData> {
     const adminLangRow = rows.find((r) => r.setting_key === "admin_language");
     const galleryRow = rows.find((r) => r.setting_key === "gallery_settings");
     const bookingRow = rows.find((r) => r.setting_key === "booking_settings");
+    const switcherRow = rows.find((r) => r.setting_key === "language_switcher_settings");
+    const navLangRow = rows.find((r) => r.setting_key === "navigation_language_settings");
 
     const rawDefault = defaultLangRow?.setting_value?.trim().toLowerCase();
     const defaultLanguage: SupportedLocale | undefined =
@@ -164,6 +178,52 @@ export async function getCmsSettingsAction(): Promise<CmsSettingsData> {
       }
     }
 
+    let languageSwitcherSettings: LanguageSwitcherSettings = {
+      ...DEFAULT_LANGUAGE_SWITCHER_SETTINGS,
+    };
+    if (switcherRow?.setting_value) {
+      try {
+        const parsed = JSON.parse(switcherRow.setting_value);
+        if (parsed && typeof parsed === "object") {
+          languageSwitcherSettings = {
+            unavailablePageBehavior:
+              parsed.unavailablePageBehavior === "home-fallback"
+                ? "home-fallback"
+                : "hide",
+            showWhenSinglePageLanguage:
+              typeof parsed.showWhenSinglePageLanguage === "boolean"
+                ? parsed.showWhenSinglePageLanguage
+                : false,
+          };
+        }
+      } catch {
+        // Fallback to default
+      }
+    }
+
+    let navigationLanguageSettings: NavigationLanguageSettings = {
+      ...DEFAULT_NAVIGATION_LANGUAGE_SETTINGS,
+    };
+    if (navLangRow?.setting_value) {
+      try {
+        const parsed = JSON.parse(navLangRow.setting_value);
+        if (parsed && typeof parsed === "object") {
+          navigationLanguageSettings = {
+            showUntranslatedSections:
+              typeof parsed.showUntranslatedSections === "boolean"
+                ? parsed.showUntranslatedSections
+                : false,
+            showUntranslatedSubpages:
+              typeof parsed.showUntranslatedSubpages === "boolean"
+                ? parsed.showUntranslatedSubpages
+                : false,
+          };
+        }
+      } catch {
+        // Fallback to default
+      }
+    }
+
     let aiTranslation = { ...DEFAULT_AI_TRANSLATION_SETTINGS };
     try {
       aiTranslation = await getAiTranslationPublicSettings();
@@ -178,6 +238,8 @@ export async function getCmsSettingsAction(): Promise<CmsSettingsData> {
       adminLanguage,
       gallerySettings,
       bookingSettings,
+      languageSwitcherSettings,
+      navigationLanguageSettings,
       aiTranslation,
     };
 }
@@ -305,6 +367,42 @@ export async function saveCmsSettingsAction(
       create: {
         setting_key: "booking_settings",
         setting_value: JSON.stringify(data.bookingSettings),
+      },
+    });
+  }
+
+  if (data.languageSwitcherSettings) {
+    const normalizedSwitcher: LanguageSwitcherSettings = {
+      unavailablePageBehavior:
+        data.languageSwitcherSettings.unavailablePageBehavior === "home-fallback"
+          ? "home-fallback"
+          : "hide",
+      showWhenSinglePageLanguage:
+        data.languageSwitcherSettings.showWhenSinglePageLanguage === true,
+    };
+    await prisma.setting.upsert({
+      where: { setting_key: "language_switcher_settings" },
+      update: { setting_value: JSON.stringify(normalizedSwitcher) },
+      create: {
+        setting_key: "language_switcher_settings",
+        setting_value: JSON.stringify(normalizedSwitcher),
+      },
+    });
+  }
+
+  if (data.navigationLanguageSettings) {
+    const normalizedNavLang: NavigationLanguageSettings = {
+      showUntranslatedSections:
+        data.navigationLanguageSettings.showUntranslatedSections === true,
+      showUntranslatedSubpages:
+        data.navigationLanguageSettings.showUntranslatedSubpages === true,
+    };
+    await prisma.setting.upsert({
+      where: { setting_key: "navigation_language_settings" },
+      update: { setting_value: JSON.stringify(normalizedNavLang) },
+      create: {
+        setting_key: "navigation_language_settings",
+        setting_value: JSON.stringify(normalizedNavLang),
       },
     });
   }

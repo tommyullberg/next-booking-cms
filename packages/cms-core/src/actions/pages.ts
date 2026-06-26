@@ -19,7 +19,14 @@ import {
   getPageUrl,
   parsePublicRoutePath,
 } from "@cms/utils/url";
-import { DefaultLanguageUrlPrefix } from "@cms/types/settings";
+import { buildLocalizedNavigationSections } from "@cms/utils/navigation";
+import {
+  DEFAULT_LANGUAGE_SWITCHER_SETTINGS,
+  DEFAULT_NAVIGATION_LANGUAGE_SETTINGS,
+  DefaultLanguageUrlPrefix,
+  NavigationLanguageSettings,
+} from "@cms/types/settings";
+import type { CMSPageLanguageContext } from "@cms/components/fields/types";
 import { PageLinkItem, PageLinkMap } from "@cms/components/rich-text/link-types";
 
 export { HOMEPAGE_ID };
@@ -242,6 +249,8 @@ export interface GetPublicNavigationOptions {
   locale?: string;
   defaultLanguage?: string;
   urlPrefixMode?: DefaultLanguageUrlPrefix;
+  siteActiveLanguages?: string[];
+  navigationSettings?: NavigationLanguageSettings;
 }
 
 export async function getPublicNavigationSectionsAction(
@@ -263,6 +272,25 @@ export async function getPublicNavigationSectionsAction(
     typeof optionsOrAdmin === "object" && optionsOrAdmin.urlPrefixMode
       ? optionsOrAdmin.urlPrefixMode
       : DEFAULT_LANGUAGE_URL_PREFIX;
+
+  let siteActiveLanguages =
+    typeof optionsOrAdmin === "object" ? optionsOrAdmin.siteActiveLanguages : undefined;
+  let navigationSettings =
+    typeof optionsOrAdmin === "object" ? optionsOrAdmin.navigationSettings : undefined;
+
+  if (!siteActiveLanguages || !navigationSettings) {
+    const { getCmsSettingsAction } = await import("./settings");
+    const fallbackSettings = await getCmsSettingsAction().catch(() => null);
+    if (!siteActiveLanguages) {
+      siteActiveLanguages = fallbackSettings?.activeLanguages || [...DEFAULT_ACTIVE_LANGUAGES];
+    }
+    if (!navigationSettings) {
+      navigationSettings =
+        fallbackSettings?.navigationLanguageSettings || {
+          ...DEFAULT_NAVIGATION_LANGUAGE_SETTINGS,
+        };
+    }
+  }
 
   const { getSectionsAction } = await import("./sections");
   const [sections, allPages] = await Promise.all([
@@ -295,83 +323,17 @@ export async function getPublicNavigationSectionsAction(
       .catch(() => []),
   ]);
 
-  const pageMap = new Map(allPages.map((p) => [p.id, p]));
-
-  return sections
-    .filter((s) => s.is_visible !== false || s.start_page_id === HOMEPAGE_ID)
-    .map((s) => {
-      const isRoot = s.start_page_id === HOMEPAGE_ID;
-      const startPage = s.start_page_id ? pageMap.get(s.start_page_id) : null;
-      const startPageAllowed =
-        startPage && (isAdmin || isPageVisibleToVisitor(startPage));
-
-      // Resolve items: only items explicitly configured in Navigation Menus
-      let sectionItems: Array<{
-        id: number;
-        label: string;
-        url: string;
-        status: string;
-      }> = [];
-
-      const menuItems = (s as any).menu_items;
-      if (Array.isArray(menuItems)) {
-        sectionItems = menuItems
-          .map((item: any) => {
-            const p = pageMap.get(item.id) || item;
-            if (!isAdmin && !isPageVisibleToVisitor(p)) return null;
-            if (p.id === s.start_page_id) return null; // never include section start page as sub-item
-
-            let label = p.link_description || p.page_title;
-            if (locale && locale !== defaultLanguage && p.translations) {
-              const trans = p.translations.find(
-                (t: any) => t.locale.toLowerCase() === locale.toLowerCase()
-              );
-              if (trans && (trans.link_description || trans.page_title)) {
-                label = trans.link_description || trans.page_title;
-              }
-            }
-
-            return {
-              id: p.id,
-              label,
-              url: getPageUrl({
-                page: p,
-                locale,
-                defaultLanguage,
-                urlPrefixMode,
-              }),
-              status: p.status,
-            };
-          })
-          .filter((item: any): item is NonNullable<typeof item> => item !== null);
-      }
-
-      const startPageUrl = isRoot
-        ? getPageUrl({
-            isHomepage: true,
-            locale,
-            defaultLanguage,
-            urlPrefixMode,
-          })
-        : startPageAllowed && startPage
-        ? getPageUrl({
-            page: startPage,
-            locale,
-            defaultLanguage,
-            urlPrefixMode,
-          })
-        : null;
-
-      return {
-        id: s.id,
-        name: s.name,
-        translations: s.translations,
-        is_root: isRoot,
-        start_page_id: s.start_page_id ?? null,
-        start_page_url: startPageUrl,
-        items: sectionItems,
-      };
-    });
+  return buildLocalizedNavigationSections({
+    sections,
+    pages: allPages,
+    locale,
+    defaultLanguage,
+    urlPrefixMode,
+    siteActiveLanguages,
+    navigationSettings,
+    isAdmin,
+    isPageVisible: isPageVisibleToVisitor,
+  });
 }
 
 export async function resolvePageBySlugOrIdAction(
@@ -386,6 +348,7 @@ export async function resolvePageBySlugOrIdAction(
           ReturnType<typeof import("./settings").getCmsSettingsAction>
         >["gallerySettings"];
         current_locale?: string;
+        language_context?: CMSPageLanguageContext;
       })
     | null;
   shouldRedirectToRoot: boolean;
@@ -412,6 +375,11 @@ export async function resolvePageBySlugOrIdAction(
       locale: parsedRoute.locale,
       defaultLanguage,
       urlPrefixMode,
+      siteActiveLanguages: activeLanguages,
+      navigationSettings:
+        cmsSettings?.navigationLanguageSettings || {
+          ...DEFAULT_NAVIGATION_LANGUAGE_SETTINGS,
+        },
     }),
     getPageLinkMapAction({ isAdmin }).catch(() => ({})),
   ]);
@@ -452,6 +420,16 @@ export async function resolvePageBySlugOrIdAction(
           gallery_settings: cmsSettings?.gallerySettings,
           current_locale: parsedRoute.locale,
           page_link_map: pageLinkMap,
+          language_context: {
+            currentLocale: parsedRoute.locale,
+            defaultLanguage,
+            urlPrefixMode,
+            siteActiveLanguages: activeLanguages,
+            switcherSettings:
+              cmsSettings?.languageSwitcherSettings || {
+                ...DEFAULT_LANGUAGE_SWITCHER_SETTINGS,
+              },
+          },
         },
         shouldRedirectToRoot: shouldRedirect,
         isHiddenFromVisitor: false,

@@ -31,6 +31,11 @@ import {
   GallerySettings,
   DEFAULT_GALLERY_SETTINGS,
   DefaultLanguageUrlPrefix,
+  LanguageSwitcherSettings,
+  LanguageSwitcherUnavailableBehavior,
+  DEFAULT_LANGUAGE_SWITCHER_SETTINGS,
+  NavigationLanguageSettings,
+  DEFAULT_NAVIGATION_LANGUAGE_SETTINGS,
 } from "@cms/types/settings";
 import { AiTranslationSettingsCard } from "../components/ai-translation-settings-card";
 
@@ -40,12 +45,16 @@ export interface SettingsViewProps {
   defaultLanguageUrlPrefix?: DefaultLanguageUrlPrefix;
   adminLanguage?: AdminLanguage;
   gallerySettings?: GallerySettings;
+  languageSwitcherSettings?: LanguageSwitcherSettings;
+  navigationLanguageSettings?: NavigationLanguageSettings;
   onSaveSettings: (data: {
     activeLanguages: string[];
     defaultLanguage?: SupportedLocale;
     defaultLanguageUrlPrefix?: DefaultLanguageUrlPrefix;
     adminLanguage: AdminLanguage;
     gallerySettings: GallerySettings;
+    languageSwitcherSettings: LanguageSwitcherSettings;
+    navigationLanguageSettings: NavigationLanguageSettings;
   }) => Promise<void>;
 }
 
@@ -55,12 +64,17 @@ export function SettingsView({
   defaultLanguageUrlPrefix = DEFAULT_LANGUAGE_URL_PREFIX,
   adminLanguage = "en",
   gallerySettings = DEFAULT_GALLERY_SETTINGS,
+  languageSwitcherSettings = DEFAULT_LANGUAGE_SWITCHER_SETTINGS,
+  navigationLanguageSettings = DEFAULT_NAVIGATION_LANGUAGE_SETTINGS,
   onSaveSettings,
 }: SettingsViewProps) {
   const t = useTranslations("settings");
   const tCommon = useTranslations("common");
 
   const showThumbnailsId = useId();
+  const singlePageSwitcherId = useId();
+  const showUntranslatedSectionsId = useId();
+  const showUntranslatedSubpagesId = useId();
 
   const [selectedDefaultLanguage, setSelectedDefaultLanguage] = useState<SupportedLocale>(
     defaultLanguage || DEFAULT_SITE_LANGUAGE
@@ -82,6 +96,16 @@ export function SettingsView({
     useState<GallerySettings>({
       ...DEFAULT_GALLERY_SETTINGS,
       ...gallerySettings,
+    });
+  const [selectedLanguageSwitcherSettings, setSelectedLanguageSwitcherSettings] =
+    useState<LanguageSwitcherSettings>({
+      ...DEFAULT_LANGUAGE_SWITCHER_SETTINGS,
+      ...languageSwitcherSettings,
+    });
+  const [selectedNavigationLanguageSettings, setSelectedNavigationLanguageSettings] =
+    useState<NavigationLanguageSettings>({
+      ...DEFAULT_NAVIGATION_LANGUAGE_SETTINGS,
+      ...navigationLanguageSettings,
     });
   const [isSaving, setIsSaving] = useState(false);
   const [savedSuccess, setSavedSuccess] = useState(false);
@@ -121,6 +145,24 @@ export function SettingsView({
     }
   }, [gallerySettings]);
 
+  useEffect(() => {
+    if (languageSwitcherSettings) {
+      setSelectedLanguageSwitcherSettings({
+        ...DEFAULT_LANGUAGE_SWITCHER_SETTINGS,
+        ...languageSwitcherSettings,
+      });
+    }
+  }, [languageSwitcherSettings]);
+
+  useEffect(() => {
+    if (navigationLanguageSettings) {
+      setSelectedNavigationLanguageSettings({
+        ...DEFAULT_NAVIGATION_LANGUAGE_SETTINGS,
+        ...navigationLanguageSettings,
+      });
+    }
+  }, [navigationLanguageSettings]);
+
   const toggleLanguage = (locale: SupportedLocale) => {
     if (locale === selectedDefaultLanguage) return;
     setSelectedLanguages((prev) => {
@@ -152,6 +194,8 @@ export function SettingsView({
         defaultLanguageUrlPrefix: selectedUrlPrefix,
         adminLanguage: selectedAdminLanguage,
         gallerySettings: selectedGallerySettings,
+        languageSwitcherSettings: selectedLanguageSwitcherSettings,
+        navigationLanguageSettings: selectedNavigationLanguageSettings,
       });
       setSavedSuccess(true);
       setTimeout(() => setSavedSuccess(false), 3000);
@@ -387,6 +431,150 @@ export function SettingsView({
                 </div>
               </SelectableCard>
             </SelectableCardGroup>
+          </div>
+
+          {/* Public Language Switcher Settings */}
+          <div className="pt-4 border-t border-slate-800/80 space-y-4">
+            <div>
+              <span className="block text-xs font-semibold text-white mb-1">
+                {t("languageSwitcherTitle")}
+              </span>
+              <p className="text-xs text-slate-400">
+                {t("languageSwitcherDesc")}
+              </p>
+            </div>
+
+            <div>
+              <span className="block text-xs font-semibold text-slate-300 mb-2">
+                {t("languageSwitcherUnavailableTitle")}
+              </span>
+              <SelectableCardGroup<LanguageSwitcherUnavailableBehavior>
+                value={selectedLanguageSwitcherSettings.unavailablePageBehavior}
+                onChange={(val) =>
+                  setSelectedLanguageSwitcherSettings((prev) => ({
+                    ...prev,
+                    unavailablePageBehavior: val,
+                  }))
+                }
+                aria-label={t("languageSwitcherUnavailableTitle")}
+                className="grid grid-cols-1 sm:grid-cols-2 gap-3"
+              >
+                <SelectableCard
+                  value="hide"
+                  indicator="radio"
+                  className="p-4 flex-col items-start gap-1.5"
+                >
+                  <span className="text-xs font-semibold text-white">
+                    {t("languageSwitcherHideTitle")}
+                  </span>
+                  <p className="cms-text-meta">
+                    {t("languageSwitcherHideDesc")}
+                  </p>
+                </SelectableCard>
+
+                <SelectableCard
+                  value="home-fallback"
+                  indicator="radio"
+                  className="p-4 flex-col items-start gap-1.5"
+                >
+                  <span className="text-xs font-semibold text-white">
+                    {t("languageSwitcherHomeFallbackTitle")}
+                  </span>
+                  <p className="cms-text-meta">
+                    {t("languageSwitcherHomeFallbackDesc")}
+                  </p>
+                </SelectableCard>
+              </SelectableCardGroup>
+            </div>
+
+            <div className="flex items-center justify-between gap-4 rounded-admin-card border border-admin-border bg-admin-surface-subtle p-4">
+              <div className="min-w-0">
+                <Label
+                  htmlFor={singlePageSwitcherId}
+                  variant="admin"
+                  className="text-xs font-semibold text-white cursor-pointer"
+                >
+                  {t("languageSwitcherSinglePageTitle")}
+                </Label>
+                <p className="cms-text-meta mt-0.5">
+                  {t("languageSwitcherSinglePageDesc")}
+                </p>
+              </div>
+              <Switch
+                id={singlePageSwitcherId}
+                checked={selectedLanguageSwitcherSettings.showWhenSinglePageLanguage}
+                onCheckedChange={(checked) =>
+                  setSelectedLanguageSwitcherSettings((prev) => ({
+                    ...prev,
+                    showWhenSinglePageLanguage: checked,
+                  }))
+                }
+              />
+            </div>
+          </div>
+
+          {/* Multilingual Navigation Menus Settings */}
+          <div className="pt-4 border-t border-slate-800/80 space-y-4">
+            <div>
+              <span className="block text-xs font-semibold text-white mb-1">
+                {t("navigationLanguageTitle")}
+              </span>
+              <p className="text-xs text-slate-400">
+                {t("navigationLanguageDesc")}
+              </p>
+            </div>
+
+            <div className="space-y-3">
+              <div className="flex items-center justify-between gap-4 rounded-admin-card border border-admin-border bg-admin-surface-subtle p-4">
+                <div className="min-w-0">
+                  <Label
+                    htmlFor={showUntranslatedSectionsId}
+                    variant="admin"
+                    className="text-xs font-semibold text-white cursor-pointer"
+                  >
+                    {t("navigationShowUntranslatedSectionsTitle")}
+                  </Label>
+                  <p className="cms-text-meta mt-0.5">
+                    {t("navigationShowUntranslatedSectionsDesc")}
+                  </p>
+                </div>
+                <Switch
+                  id={showUntranslatedSectionsId}
+                  checked={selectedNavigationLanguageSettings.showUntranslatedSections}
+                  onCheckedChange={(checked) =>
+                    setSelectedNavigationLanguageSettings((prev) => ({
+                      ...prev,
+                      showUntranslatedSections: checked,
+                    }))
+                  }
+                />
+              </div>
+
+              <div className="flex items-center justify-between gap-4 rounded-admin-card border border-admin-border bg-admin-surface-subtle p-4">
+                <div className="min-w-0">
+                  <Label
+                    htmlFor={showUntranslatedSubpagesId}
+                    variant="admin"
+                    className="text-xs font-semibold text-white cursor-pointer"
+                  >
+                    {t("navigationShowUntranslatedSubpagesTitle")}
+                  </Label>
+                  <p className="cms-text-meta mt-0.5">
+                    {t("navigationShowUntranslatedSubpagesDesc")}
+                  </p>
+                </div>
+                <Switch
+                  id={showUntranslatedSubpagesId}
+                  checked={selectedNavigationLanguageSettings.showUntranslatedSubpages}
+                  onCheckedChange={(checked) =>
+                    setSelectedNavigationLanguageSettings((prev) => ({
+                      ...prev,
+                      showUntranslatedSubpages: checked,
+                    }))
+                  }
+                />
+              </div>
+            </div>
           </div>
         </div>
       </Card>
