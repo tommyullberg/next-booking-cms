@@ -258,3 +258,18 @@ The platform provides a centralized, deterministic URL generator and route parse
 ### 3. Central Routing Modules
 - `getPageUrl(...)`: Generates canonical localized URLs for public routing, navigation menus, internal links, and previews.
 - `parsePublicRoutePath(...)`: Extracts target locale, slug, homepage status, and determines canonical redirect flags for both tenant applications.
+
+### 4. Public Language Switcher (`PublicLanguageSwitcher`)
+- Shared visitor component in `packages/cms-core/src/components/public-language-switcher.tsx`, supporting `variant="dropdown"` (compact Globe + uppercase language code trigger `SV ▾` with flag + native language names in header) and `variant="mobile"` (compact flag + adaptive language buttons inside `MobileMenu`, showing full native names for `<= 2` options, 3-char abbreviations for `3`, 2-char ISO codes for `4`, and flag-only buttons for `5+`, always keeping full `aria-label` and tooltip text).
+- Driven by `page.language_context` (attached in `resolvePageBySlugOrIdAction`) and `buildLanguageSwitcherModel()`, strictly respecting global `activeLanguages`, per-page `active_languages`, `defaultLanguage`, `defaultLanguageUrlPrefix`, and `slug_mode`.
+- Configurable under CMS Settings → **Site Language Configuration** (`language_switcher_settings`):
+  - **Unavailable languages on current page**: `"hide"` (default — displays only languages active for the current page) or `"home-fallback"` (displays all site languages and links unavailable page languages to the homepage with an explanatory tooltip, omitting any locale that is not active on the homepage in `pageLinkMap`).
+  - **Keep switcher visible on single-language pages** (`showWhenSinglePageLanguage`, default `false`): keeps a compact read-only indicator with tooltip on pages with only 1 active language when the site has 2+ globally active languages. When the entire site uses only 1 language, the switcher is always hidden.
+
+### 5. Multilingual Public Navigation (`buildLocalizedNavigationSections`)
+- Pure helper module in `packages/cms-core/src/utils/navigation.ts` (exported from `@next-booking/cms-core`), wired into `getPublicNavigationSectionsAction` and `resolvePageBySlugOrIdAction`.
+- Translates top-menu links, mobile-menu section headings and subpages, menu UI chrome (`getNavigationUiCopy`: `Menu`/`Meny`, ARIA labels, theme label, fallback tooltips), footer home link, and footer page title (`resolveLocalizedPageTitle`).
+- Uses `section.translations[locale]` for section names, `page.translations[locale]` (`link_description` or `page_title`) for subpage labels (preserving custom default-language menu title overrides without overwriting secondary locales), and `getPageUrl()` for locale-aware URLs.
+- Configurable under CMS Settings → **Site Language Configuration** (`navigation_language_settings`):
+  - **Show untranslated sections** (`showUntranslatedSections`, default `false`): when off, non-root sections lacking a translated name or active start page in the requested locale are hidden; when on, they remain visible and link to the page's default language (or first active language) with a compact fallback locale badge and tooltip.
+  - **Show untranslated subpages** (`showUntranslatedSubpages`, default `false`): when off, menu subpages not active in the requested locale are hidden; when on, they remain visible and link to the page's default language (or first active language) with a fallback locale badge and tooltip.
