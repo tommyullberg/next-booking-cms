@@ -3,7 +3,12 @@
 import React, { useState, useRef } from "react";
 import Link from "next/link";
 import { Menu, X } from "lucide-react";
-import { CMSPageData, CMSNavigationSection } from "@next-booking/cms-core";
+import {
+  CMSPageData,
+  CMSNavigationSection,
+  PublicLanguageSwitcher,
+  getNavigationUiCopy,
+} from "@next-booking/cms-core";
 import { ThemeToggle } from "./theme-toggle";
 import { MobileMenu } from "./mobile-menu";
 
@@ -42,9 +47,16 @@ export function SiteHeader({
 
   const navSections: CMSNavigationSection[] = page.navigation_sections || [];
   const rootSection = navSections.find((s) => s.is_root);
+  const currentLocale =
+    page.language_context?.currentLocale || page.current_locale || "sv";
+  const navCopy = getNavigationUiCopy(currentLocale);
 
   return (
-    <header className="border-b border-neutral-300 dark:border-slate-800 bg-neutral-100/95 dark:bg-slate-950/85 shadow-sm shadow-black/5 dark:shadow-none backdrop-blur sticky top-0 z-40 transition-colors">
+    <header
+      className={`border-b border-neutral-300 dark:border-slate-800 bg-neutral-100/95 dark:bg-slate-950/85 shadow-sm shadow-black/5 dark:shadow-none backdrop-blur sticky top-0 transition-colors ${
+        isMenuOpen ? "z-[60]" : "z-40"
+      }`}
+    >
       <div className="max-w-6xl mx-auto px-6 h-20 flex items-center justify-between relative">
         <Link
           href={rootSection?.start_page_url || "/"}
@@ -64,6 +76,9 @@ export function SiteHeader({
 
         <div className="flex items-center gap-2">
           <div className="hidden sm:block">
+            <PublicLanguageSwitcher page={page} variant="dropdown" />
+          </div>
+          <div className="hidden sm:block">
             <ThemeToggle />
           </div>
           <button
@@ -72,11 +87,11 @@ export function SiteHeader({
             onClick={toggleMenu}
             aria-expanded={isMenuOpen}
             aria-haspopup="dialog"
-            aria-label="Toggle navigation menu"
+            aria-label={navCopy.toggleMenuAriaLabel}
             className="inline-flex items-center gap-2 rounded-xl border border-neutral-300 dark:border-slate-800 bg-neutral-50 dark:bg-slate-900 px-4 py-2 text-xs font-semibold text-neutral-800 dark:text-slate-200 hover:bg-neutral-200/70 dark:hover:bg-slate-800 transition shadow-xs"
           >
             {isMenuOpen ? <X className="w-4 h-4" /> : <Menu className="w-4 h-4" />}
-            <span className="hidden min-[480px]:inline">Menu</span>
+            <span className="hidden min-[480px]:inline">{navCopy.menuButtonLabel}</span>
           </button>
         </div>
 
@@ -86,6 +101,7 @@ export function SiteHeader({
           onClose={closeMenu}
           sections={navSections}
           currentPageId={page.id}
+          page={page}
           triggerRef={menuButtonRef}
         />
       </div>
