@@ -273,3 +273,9 @@ The platform provides a centralized, deterministic URL generator and route parse
 - Configurable under CMS Settings → **Site Language Configuration** (`navigation_language_settings`):
   - **Show untranslated sections** (`showUntranslatedSections`, default `false`): when off, non-root sections lacking a translated name or active start page in the requested locale are hidden; when on, they remain visible and link to the page's default language (or first active language) with a compact fallback locale badge and tooltip.
   - **Show untranslated subpages** (`showUntranslatedSubpages`, default `false`): when off, menu subpages not active in the requested locale are hidden; when on, they remain visible and link to the page's default language (or first active language) with a fallback locale badge and tooltip.
+
+### 6. Public Visitor i18n (`packages/cms-core/src/i18n/public/`)
+- Dedicated visitor-facing translation layer completely isolated from the admin `next-intl` provider so `InlineEditor` modals and toolbars stay in `adminLanguage` while public visitor views follow the page's active locale.
+- Covers all 6 CMS visitor languages (`sv`, `en`, `de`, `fi`, `no`, `da`) in `packages/cms-core/src/i18n/public/messages/*.json` with strict automated parity tests (`public-i18n.test.ts` validating matching nested keys, array lengths, non-empty strings, and `{placeholder}` tokens).
+- Mounted automatically via `PublicIntlProvider` inside `CMSPageProvider` (`usePublicLocale()`, `usePublicMessages()`, `usePublicTranslations()`).
+- Powers `AvailabilitySearch`, `UnitCalendar` / `UnitCalendarView` / `UnitCalendarInteract`, `DatePicker`, `CMSGalleryField` lightbox, `PublicLanguageSwitcher`, navigation UI chrome (`getNavigationUiCopy`), `ThemeToggle`, and booking unit hero spec badges (`beds`, `m²`, `petsAllowed`).
