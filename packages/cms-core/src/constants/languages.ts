@@ -29,6 +29,7 @@ export interface LanguageMetaItem {
   code: string;
   flag: string;
   label: string;
+  labelSv: string;
   nativeName: string;
 }
 
@@ -118,16 +119,16 @@ export const ADMIN_LANGUAGES: readonly AdminLanguageDefinition[] = [
 ] as const;
 
 export const LANGUAGE_META: Record<string, LanguageMetaItem> = {
-  sv: { code: "SE", flag: "🇸🇪", label: "Swedish", nativeName: "Svenska" },
-  en: { code: "GB", flag: "🇬🇧", label: "English", nativeName: "English" },
-  de: { code: "DE", flag: "🇩🇪", label: "German", nativeName: "Deutsch" },
-  fi: { code: "FI", flag: "🇫🇮", label: "Finnish", nativeName: "Suomi" },
-  no: { code: "NO", flag: "🇳🇴", label: "Norwegian", nativeName: "Norsk" },
-  da: { code: "DK", flag: "🇩🇰", label: "Danish", nativeName: "Dansk" },
+  sv: { code: "SE", flag: "🇸🇪", label: "Swedish", labelSv: "Svenska", nativeName: "Svenska" },
+  en: { code: "GB", flag: "🇬🇧", label: "English", labelSv: "Engelska", nativeName: "English" },
+  de: { code: "DE", flag: "🇩🇪", label: "German", labelSv: "Tyska", nativeName: "Deutsch" },
+  fi: { code: "FI", flag: "🇫🇮", label: "Finnish", labelSv: "Finska", nativeName: "Suomi" },
+  no: { code: "NO", flag: "🇳🇴", label: "Norwegian", labelSv: "Norska", nativeName: "Norsk" },
+  da: { code: "DK", flag: "🇩🇰", label: "Danish", labelSv: "Danska", nativeName: "Dansk" },
 };
 
 /**
- * Returns metadata (code, flag, label, nativeName) for any locale with safe fallback.
+ * Returns metadata (code, flag, label, labelSv, nativeName) for any locale with safe fallback.
  */
 export function getLanguageMeta(locale: string): LanguageMetaItem {
   const normalized = (locale || "").toLowerCase().trim();
@@ -139,7 +140,19 @@ export function getLanguageMeta(locale: string): LanguageMetaItem {
     code: normalized ? normalized.toUpperCase().slice(0, 3) : "—",
     flag: "🌐",
     label: fallbackName,
+    labelSv: normalized ? fallbackName : "Okänt",
     nativeName: fallbackName,
   };
+}
+
+/**
+ * Returns the localized language name for admin UI according to adminLanguage.
+ */
+export function getAdminLanguageLabel(
+  locale: string,
+  adminLanguage: AdminLanguage = "en"
+): string {
+  const meta = getLanguageMeta(locale);
+  return adminLanguage === "sv" ? meta.labelSv : meta.label;
 }
 

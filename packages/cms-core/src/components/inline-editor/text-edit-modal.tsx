@@ -607,7 +607,11 @@ export function TextEditModal({
                 : t("activeLanguages", { count: availableLanguages.length })}
             </span>
             <span className="rounded bg-slate-800 px-2 py-0.5 text-[10px] font-mono font-medium text-slate-400 uppercase">
-              {fieldVariant}
+              {fieldVariant === "richtext"
+                ? t("variantRichtext")
+                : fieldVariant === "multiline"
+                  ? t("variantMultiline")
+                  : t("variantSingleline")}
             </span>
           </div>
 

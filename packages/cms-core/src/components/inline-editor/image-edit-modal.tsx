@@ -270,7 +270,7 @@ export function ImageEditModal({ onSave, onDelete }: ImageEditModalProps) {
             <div className="group relative overflow-hidden rounded-xl border border-slate-800 bg-slate-950 flex items-center justify-center p-2">
               <img
                 src={imageUrl}
-                alt="Preview"
+                alt={t("previewAlt")}
                 className="max-h-48 w-auto rounded object-cover"
                 style={{ aspectRatio: ratio }}
               />
