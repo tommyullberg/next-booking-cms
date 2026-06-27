@@ -2,8 +2,10 @@
 
 import React, { useState, useEffect } from "react";
 import { Sun, Moon } from "lucide-react";
+import { usePublicTranslations } from "@next-booking/cms-core";
 
 export function ThemeToggle() {
+  const tCommon = usePublicTranslations("common");
   const [theme, setTheme] = useState<"dark" | "light">("dark");
   const [mounted, setMounted] = useState(false);
 
@@ -48,8 +50,8 @@ export function ThemeToggle() {
       type="button"
       onClick={toggle}
       className="w-9 h-9 rounded-xl border border-border bg-card flex items-center justify-center text-foreground hover:bg-accent transition"
-      title={theme === "dark" ? "Växla till ljust läge" : "Växla till mörkt läge"}
-      aria-label="Växla färgtema"
+      title={theme === "dark" ? tCommon("switchToLightMode") : tCommon("switchToDarkMode")}
+      aria-label={tCommon("toggleColorTheme")}
     >
       {theme === "dark" ? (
         <Sun className="w-4 h-4 text-amber-400" />

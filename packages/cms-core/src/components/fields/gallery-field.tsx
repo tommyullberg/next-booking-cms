@@ -20,6 +20,7 @@ import {
   DialogTitle,
   IconButton,
 } from "@cms/components/ui";
+import { usePublicTranslations } from "@cms/i18n/public/provider";
 
 export interface CMSGalleryFieldProps {
   nbr: number;
@@ -44,6 +45,7 @@ export function CMSGalleryField({
   const isAdmin = Boolean(session?.user);
   const { page, locale, getGalleryItems, gallerySettings } = useCMSPage();
   const { mode, setSelectedField, openModal, adminLanguage } = useEditorStore();
+  const tGallery = usePublicTranslations("gallery");
   const isSv = adminLanguage === "sv";
 
   const items = getGalleryItems(nbr).filter((item) => item.image?.file_url);
@@ -301,7 +303,7 @@ export function CMSGalleryField({
                       )}
                       {isLastVisible && (
                         <div className="absolute inset-0 bg-black/60 backdrop-blur-[2px] flex items-center justify-center text-white font-semibold text-sm transition group-hover:bg-black/70">
-                          +{remainingCount} more
+                          {tGallery("morePhotos", { count: remainingCount })}
                         </div>
                       )}
                     </div>
@@ -316,7 +318,7 @@ export function CMSGalleryField({
               className="absolute bottom-4 right-4 inline-flex items-center gap-2 rounded-xl bg-white/95 dark:bg-slate-900/95 border border-slate-200/80 dark:border-slate-700 px-3.5 py-2 text-xs font-semibold text-slate-900 dark:text-white shadow-lg hover:bg-white dark:hover:bg-slate-800 transition cursor-pointer"
             >
               <Grid className="w-3.5 h-3.5" />
-              <span>Show all {items.length} photos</span>
+              <span>{tGallery("showAllPhotos", { count: items.length })}</span>
             </button>
           </div>
         )}
@@ -369,7 +371,7 @@ export function CMSGalleryField({
                 <IconButton
                   type="button"
                   variant="ghost"
-                  aria-label="Previous slide"
+                  aria-label={tGallery("previousSlide")}
                   onClick={(e) => {
                     e.stopPropagation();
                     setCarouselIndex(
@@ -383,7 +385,7 @@ export function CMSGalleryField({
                 <IconButton
                   type="button"
                   variant="ghost"
-                  aria-label="Next slide"
+                  aria-label={tGallery("nextSlide")}
                   onClick={(e) => {
                     e.stopPropagation();
                     setCarouselIndex((prev) => (prev + 1) % items.length);
@@ -418,10 +420,15 @@ export function CMSGalleryField({
             onClick={() => setLightboxIndex(null)}
           >
             <DialogTitle className="sr-only">
-              {activeLightboxCaption || activeLightboxItem.image?.file_name || "Gallery image"}
+              {activeLightboxCaption || activeLightboxItem.image?.file_name || tGallery("lightboxTitle")}
             </DialogTitle>
             <DialogDescription className="sr-only">
-              {items.length > 0 ? `Image ${lightboxIndex + 1} of ${items.length}` : "Gallery lightbox"}
+              {items.length > 0
+                ? tGallery("imageCounter", {
+                    current: lightboxIndex + 1,
+                    total: items.length,
+                  })
+                : tGallery("lightboxDesc")}
             </DialogDescription>
 
           {/* Top Bar */}
@@ -439,7 +446,7 @@ export function CMSGalleryField({
                 variant="ghost"
                 onClick={() => setLightboxIndex(null)}
                 className="rounded-full bg-white/10 p-2.5 text-white hover:bg-white/20 hover:text-white"
-                aria-label="Close gallery"
+                aria-label={tGallery("closeLightbox")}
               >
                 <X className="w-5 h-5" />
               </IconButton>
@@ -456,7 +463,7 @@ export function CMSGalleryField({
                     handlePrevLightbox();
                   }}
                   className="absolute left-3 sm:left-6 top-1/2 -translate-y-1/2 z-20 rounded-full bg-white/10 p-3 text-white hover:bg-white/25 hover:text-white h-auto w-auto"
-                  aria-label="Previous image"
+                  aria-label={tGallery("previousImage")}
                 >
                   <ChevronLeft className="w-6 h-6" />
                 </IconButton>
@@ -471,7 +478,7 @@ export function CMSGalleryField({
                   alt={
                     activeLightboxCaption ||
                     activeLightboxItem.image?.file_name ||
-                    "Gallery preview"
+                    tGallery("lightboxTitle")
                   }
                   className="max-h-[72vh] max-w-[90vw] object-contain rounded-lg shadow-2xl"
                 />
@@ -494,7 +501,7 @@ export function CMSGalleryField({
                     handleNextLightbox();
                   }}
                   className="absolute right-3 sm:right-6 top-1/2 -translate-y-1/2 z-20 rounded-full bg-white/10 p-3 text-white hover:bg-white/25 hover:text-white h-auto w-auto"
-                  aria-label="Next image"
+                  aria-label={tGallery("nextImage")}
                 >
                   <ChevronRight className="w-6 h-6" />
                 </IconButton>
@@ -523,7 +530,7 @@ export function CMSGalleryField({
                       >
                         <img
                           src={item.image?.file_url}
-                          alt={`Thumbnail ${idx + 1}`}
+                          alt={tGallery("thumbnailAlt", { index: idx + 1 })}
                           className="h-full w-full object-cover"
                         />
                       </button>

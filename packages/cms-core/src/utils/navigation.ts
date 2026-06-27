@@ -14,6 +14,10 @@ import type {
 } from "@cms/components/fields/types";
 import { HOMEPAGE_ID } from "./slug";
 import { getPageUrl } from "./url";
+import {
+  formatPublicMessage,
+  getPublicMessages,
+} from "@cms/i18n/public/get-public-messages";
 
 export interface NavigationPageTranslation {
   locale: string;
@@ -65,60 +69,17 @@ export interface NavigationUiCopy {
   fallbackLanguageTooltip: (nativeName: string) => string;
 }
 
-const NAVIGATION_UI_COPY: Record<string, NavigationUiCopy> = {
-  sv: {
-    menuButtonLabel: "Meny",
-    mainNavAriaLabel: "Huvudnavigering",
-    mobileMenuAriaLabel: "Webbplatsens navigering",
-    toggleMenuAriaLabel: "Öppna eller stäng navigeringsmeny",
-    themeLabel: "Tema",
-    fallbackLanguageTooltip: (name) => `Öppnas på ${name}`,
-  },
-  en: {
-    menuButtonLabel: "Menu",
-    mainNavAriaLabel: "Main navigation",
-    mobileMenuAriaLabel: "Site navigation",
-    toggleMenuAriaLabel: "Toggle navigation menu",
-    themeLabel: "Theme",
-    fallbackLanguageTooltip: (name) => `Opens in ${name}`,
-  },
-  de: {
-    menuButtonLabel: "Menü",
-    mainNavAriaLabel: "Hauptnavigation",
-    mobileMenuAriaLabel: "Seitennavigation",
-    toggleMenuAriaLabel: "Navigationsmenü umschalten",
-    themeLabel: "Design",
-    fallbackLanguageTooltip: (name) => `Wird auf ${name} geöffnet`,
-  },
-  fi: {
-    menuButtonLabel: "Valikko",
-    mainNavAriaLabel: "Päänavigointi",
-    mobileMenuAriaLabel: "Sivuston navigointi",
-    toggleMenuAriaLabel: "Avaa tai sulje navigaatiovalikko",
-    themeLabel: "Teema",
-    fallbackLanguageTooltip: (name) => `Avautuu kielellä ${name}`,
-  },
-  no: {
-    menuButtonLabel: "Meny",
-    mainNavAriaLabel: "Hovednavigering",
-    mobileMenuAriaLabel: "Nettstedets navigering",
-    toggleMenuAriaLabel: "Åpne eller lukk navigeringsmeny",
-    themeLabel: "Tema",
-    fallbackLanguageTooltip: (name) => `Åpnes på ${name}`,
-  },
-  da: {
-    menuButtonLabel: "Menu",
-    mainNavAriaLabel: "Hovednavigation",
-    mobileMenuAriaLabel: "Webstedets navigation",
-    toggleMenuAriaLabel: "Åbn eller luk navigationsmenu",
-    themeLabel: "Tema",
-    fallbackLanguageTooltip: (name) => `Åbnes på ${name}`,
-  },
-};
-
 export function getNavigationUiCopy(locale?: string): NavigationUiCopy {
-  const norm = (locale || "en").toLowerCase().trim();
-  return NAVIGATION_UI_COPY[norm] || NAVIGATION_UI_COPY.en;
+  const common = getPublicMessages(locale).common;
+  return {
+    menuButtonLabel: common.menu,
+    mainNavAriaLabel: common.mainNavAriaLabel,
+    mobileMenuAriaLabel: common.mobileMenuAriaLabel,
+    toggleMenuAriaLabel: common.toggleMenuAriaLabel,
+    themeLabel: common.theme,
+    fallbackLanguageTooltip: (name) =>
+      formatPublicMessage(common.fallbackOpensIn, { language: name }),
+  };
 }
 
 function normalizeLocales(values?: string[] | null): string[] {

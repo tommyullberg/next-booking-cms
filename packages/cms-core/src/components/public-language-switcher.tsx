@@ -12,6 +12,10 @@ import {
 import { getPageUrl } from "@cms/utils/url";
 import { resolvePageLinkUrl } from "@cms/components/rich-text/link-resolver";
 import { PageLinkMap } from "@cms/components/rich-text/link-types";
+import {
+  formatPublicMessage,
+  getPublicMessages,
+} from "@cms/i18n/public/get-public-messages";
 import { cn } from "@cms/utils/cn";
 import { FlagIcon } from "./ui/flag-icon";
 import { useCMSPageOptional } from "./fields/provider";
@@ -63,75 +67,17 @@ export interface LanguageSwitcherModel {
   singleOptionTooltip?: string;
 }
 
-const SWITCHER_COPY: Record<
-  string,
-  {
-    ariaLabel: string;
-    mobileHeading: string;
-    homeFallbackBadge: string;
-    homeFallbackTooltip: (nativeName: string) => string;
-    singleOptionTooltip: (nativeName: string) => string;
-  }
-> = {
-  sv: {
-    ariaLabel: "Välj språk",
-    mobileHeading: "Språk",
-    homeFallbackBadge: "Start",
-    homeFallbackTooltip: (name) =>
-      `Denna sida finns inte på ${name} – öppnar startsidan`,
-    singleOptionTooltip: (name) =>
-      `Denna sida är endast tillgänglig på ${name}`,
-  },
-  en: {
-    ariaLabel: "Select language",
-    mobileHeading: "Language",
-    homeFallbackBadge: "Home",
-    homeFallbackTooltip: (name) =>
-      `This page is not available in ${name} – opens the homepage`,
-    singleOptionTooltip: (name) =>
-      `This page is only available in ${name}`,
-  },
-  de: {
-    ariaLabel: "Sprache wählen",
-    mobileHeading: "Sprache",
-    homeFallbackBadge: "Start",
-    homeFallbackTooltip: (name) =>
-      `Diese Seite ist nicht auf ${name} verfügbar – öffnet die Startseite`,
-    singleOptionTooltip: (name) =>
-      `Diese Seite ist nur auf ${name} verfügbar`,
-  },
-  fi: {
-    ariaLabel: "Valitse kieli",
-    mobileHeading: "Kieli",
-    homeFallbackBadge: "Alku",
-    homeFallbackTooltip: (name) =>
-      `Tätä sivua ei ole saatavilla kielellä ${name} – avaa etusivun`,
-    singleOptionTooltip: (name) =>
-      `Tämä sivu on saatavilla vain kielellä ${name}`,
-  },
-  no: {
-    ariaLabel: "Velg språk",
-    mobileHeading: "Språk",
-    homeFallbackBadge: "Start",
-    homeFallbackTooltip: (name) =>
-      `Denne siden er ikke tilgjengelig på ${name} – åpner forsiden`,
-    singleOptionTooltip: (name) =>
-      `Denne siden er bare tilgjengelig på ${name}`,
-  },
-  da: {
-    ariaLabel: "Vælg sprog",
-    mobileHeading: "Sprog",
-    homeFallbackBadge: "Start",
-    homeFallbackTooltip: (name) =>
-      `Denne side findes ikke på ${name} – åbner forsiden`,
-    singleOptionTooltip: (name) =>
-      `Denne side er kun tilgængelig på ${name}`,
-  },
-};
-
 function getSwitcherCopy(locale: string) {
-  const norm = (locale || "en").toLowerCase().trim();
-  return SWITCHER_COPY[norm] || SWITCHER_COPY.en;
+  const common = getPublicMessages(locale).common;
+  return {
+    ariaLabel: common.selectLanguage,
+    mobileHeading: common.language,
+    homeFallbackBadge: common.home,
+    homeFallbackTooltip: (name: string) =>
+      formatPublicMessage(common.homeFallbackTooltip, { language: name }),
+    singleOptionTooltip: (name: string) =>
+      formatPublicMessage(common.singleLanguageTooltip, { language: name }),
+  };
 }
 
 /**

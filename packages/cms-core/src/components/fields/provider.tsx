@@ -10,6 +10,7 @@ import {
 import { PageLinkMap } from "@cms/components/rich-text/link-types";
 import { resolvePageLinkUrl } from "@cms/components/rich-text/link-resolver";
 import { DEFAULT_SITE_LANGUAGE } from "@cms/constants/languages";
+import { PublicIntlProvider } from "@cms/i18n/public/provider";
 
 export interface CMSPageUrlConfig {
   defaultLanguage?: string;
@@ -163,7 +164,7 @@ export function CMSPageProvider({
 
   return (
     <CMSPageContext.Provider value={value}>
-      {children}
+      <PublicIntlProvider locale={locale}>{children}</PublicIntlProvider>
     </CMSPageContext.Provider>
   );
 }

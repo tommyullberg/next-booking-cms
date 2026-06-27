@@ -4,6 +4,7 @@ import React from "react";
 import { useSession } from "next-auth/react";
 import { useCMSPage } from "./provider";
 import { useEditorStore } from "@cms/state/editor-store";
+import { usePublicTranslations } from "@cms/i18n/public/provider";
 import { CMSPageField } from "./types";
 
 export interface CMSImageFieldProps {
@@ -29,6 +30,7 @@ export function CMSImageField({
   const isAdmin = Boolean(session?.user);
   const { page, locale, getField } = useCMSPage();
   const { mode, setSelectedField, openModal, adminLanguage } = useEditorStore();
+  const tGallery = usePublicTranslations("gallery");
   const isSv = adminLanguage === "sv";
 
   const field = getField(nbr, "IMAGE");
@@ -113,7 +115,7 @@ export function CMSImageField({
   const imgElement = (
     <img
       src={imageUrl}
-      alt={alt || field?.image?.file_name || (isSv ? `Bild ${nbr}` : `Image ${nbr}`)}
+      alt={alt || field?.image?.file_name || tGallery("lightboxTitle")}
       width={field?.width || undefined}
       height={field?.height || undefined}
       style={imageStyle}
