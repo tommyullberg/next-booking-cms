@@ -14,7 +14,10 @@ import {
   IconButton,
 } from "@cms/components/ui";
 import { useConfirm } from "../confirm";
-import { LANGUAGE_META } from "@cms/constants/languages";
+import {
+  getAdminLanguageLabel,
+  getLanguageMeta,
+} from "@cms/constants/languages";
 import {
   X,
   Check,
@@ -74,7 +77,8 @@ export function GalleryEditModal({ onSave }: GalleryEditModalProps) {
   const t = useTranslations("inlineEditor.galleryModal");
   const tCommon = useTranslations("common");
   const { confirm } = useConfirm();
-  const { isModalOpen, selectedField, closeModal } = useEditorStore();
+  const { isModalOpen, selectedField, closeModal, adminLanguage } = useEditorStore();
+  const isSvAdmin = adminLanguage === "sv";
 
   const [items, setItems] = useState<EditableGalleryItem[]>([]);
   const [languages, setLanguages] = useState<string[]>(["sv", "en", "de"]);
@@ -107,7 +111,7 @@ export function GalleryEditModal({ onSave }: GalleryEditModalProps) {
           uid: g.id || `${g.image_id}-${idx}-${Date.now()}`,
           imageId: g.image_id,
           imageUrl: g.image?.file_url || "",
-          fileName: g.image?.file_name || `Image ${idx + 1}`,
+          fileName: g.image?.file_name || (isSvAdmin ? `Bild ${idx + 1}` : `Image ${idx + 1}`),
           caption: g.caption || "",
           translations:
             g.translations && typeof g.translations === "object"
@@ -558,7 +562,7 @@ export function GalleryEditModal({ onSave }: GalleryEditModalProps) {
                       {t("captionLanguage")}
                     </span>
                     {languages.map((loc) => {
-                      const meta = LANGUAGE_META[loc];
+                      const meta = getLanguageMeta(loc);
                       const isActive = activeCaptionLocale === loc;
                       return (
                         <button
@@ -572,7 +576,7 @@ export function GalleryEditModal({ onSave }: GalleryEditModalProps) {
                           }`}
                         >
                           <FlagIcon code={loc} size="sm" />
-                          <span>{meta ? meta.code : loc.toUpperCase()}</span>
+                          <span>{meta.code}</span>
                         </button>
                       );
                     })}
@@ -705,7 +709,10 @@ export function GalleryEditModal({ onSave }: GalleryEditModalProps) {
                                   activeCaptionLocale === "sv"
                                     ? t("captionPlaceholderSv")
                                     : t("captionPlaceholderLang", {
-                                        language: activeCaptionLocale.toUpperCase(),
+                                        language: getAdminLanguageLabel(
+                                          activeCaptionLocale,
+                                          adminLanguage
+                                        ),
                                       })
                                 }
                                 className="w-full rounded-lg border border-slate-800 bg-slate-900 px-3 py-1.5 text-xs text-white placeholder-slate-500 focus:border-sky-500 focus:outline-none"

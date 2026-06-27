@@ -4,6 +4,7 @@ import React from "react";
 import { useBookingSettingsQuery, useBookingObjectQuery } from "./hooks";
 import { UnitCalendarInteract, UnitCalendarInteractProps } from "./unit-calendar-interact";
 import { UnitCalendarView, UnitCalendarViewProps } from "./unit-calendar-view";
+import { usePublicTranslations } from "@cms/i18n/public/provider";
 
 export interface UnitCalendarProps {
   objectId: string;
@@ -33,7 +34,7 @@ export interface UnitCalendarProps {
  */
 export function UnitCalendar({
   objectId,
-  objectName = "Boende",
+  objectName,
   basePrice = 2500,
   className = "",
   searchUrl,
@@ -41,6 +42,8 @@ export function UnitCalendar({
   mode = "auto",
   allowCustomDays,
 }: UnitCalendarProps) {
+  const tUnit = usePublicTranslations("bookingUnit");
+  const resolvedObjectName = objectName || tUnit("accommodationFallback");
   const { data: bookingSettings } = useBookingSettingsQuery();
   const { data: bookingObject } = useBookingObjectQuery(objectId);
 
@@ -62,7 +65,7 @@ export function UnitCalendar({
     return (
       <UnitCalendarInteract
         objectId={objectId}
-        objectName={objectName}
+        objectName={resolvedObjectName}
         basePrice={basePrice}
         className={className}
       />
@@ -73,7 +76,7 @@ export function UnitCalendar({
     return (
       <UnitCalendarView
         objectId={objectId}
-        objectName={objectName}
+        objectName={resolvedObjectName}
         basePrice={basePrice}
         className={className}
         searchUrl={effectiveSearchUrl}
@@ -103,7 +106,7 @@ export function UnitCalendar({
     return (
       <UnitCalendarInteract
         objectId={objectId}
-        objectName={objectName}
+        objectName={resolvedObjectName}
         basePrice={basePrice}
         className={className}
       />
@@ -113,7 +116,7 @@ export function UnitCalendar({
   return (
     <UnitCalendarView
       objectId={objectId}
-      objectName={objectName}
+      objectName={resolvedObjectName}
       basePrice={basePrice}
       className={className}
       searchUrl={effectiveSearchUrl}

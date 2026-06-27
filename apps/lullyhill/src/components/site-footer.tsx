@@ -6,16 +6,18 @@ import Link from "next/link";
 export interface SiteFooterProps {
   brandName?: string;
   pageTitle?: string;
+  homeHref?: string;
 }
 
 export function SiteFooter({
   pageTitle,
+  homeHref = "/",
 }: SiteFooterProps) {
   return (
     <footer className="border-t border-neutral-300 dark:border-slate-800 bg-neutral-100/95 dark:bg-slate-900/90 py-10 mt-12 text-center text-xs text-neutral-600 dark:text-slate-400 transition-colors">
       <div className="max-w-6xl mx-auto px-6 flex flex-col sm:flex-row items-center justify-between gap-4">
         <Link
-          href="/"
+          href={homeHref}
           className="inline-flex items-center hover:opacity-95 transition-opacity"
         >
           <img

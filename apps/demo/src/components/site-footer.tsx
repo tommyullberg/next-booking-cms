@@ -8,18 +8,20 @@ export interface SiteFooterProps {
   brandName?: string;
   templateName?: string;
   pageTitle?: string;
+  homeHref?: string;
 }
 
 export function SiteFooter({
   templateName,
   pageTitle,
+  homeHref = "/",
 }: SiteFooterProps) {
   return (
     <footer className="border-t border-neutral-300 dark:border-slate-800 bg-neutral-200 dark:bg-slate-900/90 py-6 text-center text-xs text-neutral-600 dark:text-muted-foreground">
       <div className="max-w-6xl mx-auto px-4 sm:px-6 lg:px-8 flex flex-col sm:flex-row items-center justify-between gap-4">
         <div className="flex flex-wrap items-center justify-center sm:justify-start gap-3">
           <Link
-            href="/"
+            href={homeHref}
             className="inline-flex items-center hover:opacity-95 transition-opacity"
           >
             <CmsBrandLogo variant="auto" heightClassName="h-7" />

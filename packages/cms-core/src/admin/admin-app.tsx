@@ -33,6 +33,10 @@ import {
   BookingSettings,
   DEFAULT_BOOKING_SETTINGS,
   DefaultLanguageUrlPrefix,
+  LanguageSwitcherSettings,
+  DEFAULT_LANGUAGE_SWITCHER_SETTINGS,
+  NavigationLanguageSettings,
+  DEFAULT_NAVIGATION_LANGUAGE_SETTINGS,
 } from "@cms/types/settings";
 import {
   AdminLanguage,
@@ -177,6 +181,18 @@ export function AdminApp({
   const [bookingSettings, setBookingSettings] = useState<BookingSettings>(
     initialSettings?.bookingSettings || { ...DEFAULT_BOOKING_SETTINGS }
   );
+  const [languageSwitcherSettings, setLanguageSwitcherSettings] =
+    useState<LanguageSwitcherSettings>(
+      initialSettings?.languageSwitcherSettings || {
+        ...DEFAULT_LANGUAGE_SWITCHER_SETTINGS,
+      }
+    );
+  const [navigationLanguageSettings, setNavigationLanguageSettings] =
+    useState<NavigationLanguageSettings>(
+      initialSettings?.navigationLanguageSettings || {
+        ...DEFAULT_NAVIGATION_LANGUAGE_SETTINGS,
+      }
+    );
   const [editingPage, setEditingPage] = useState<PageEditorData | null>(null);
 
   useEffect(() => {
@@ -231,6 +247,16 @@ export function AdminApp({
               if (data.settings.bookingSettings) {
                 setBookingSettings(data.settings.bookingSettings);
               }
+              if (data.settings.languageSwitcherSettings) {
+                setLanguageSwitcherSettings(
+                  data.settings.languageSwitcherSettings
+                );
+              }
+              if (data.settings.navigationLanguageSettings) {
+                setNavigationLanguageSettings(
+                  data.settings.navigationLanguageSettings
+                );
+              }
             }
           }
         })
@@ -260,6 +286,12 @@ export function AdminApp({
             }
             if (data.bookingSettings) {
               setBookingSettings(data.bookingSettings);
+            }
+            if (data.languageSwitcherSettings) {
+              setLanguageSwitcherSettings(data.languageSwitcherSettings);
+            }
+            if (data.navigationLanguageSettings) {
+              setNavigationLanguageSettings(data.navigationLanguageSettings);
             }
           }
         })
@@ -1053,6 +1085,8 @@ export function AdminApp({
             defaultLanguageUrlPrefix={defaultLanguageUrlPrefix}
             adminLanguage={adminLanguage}
             gallerySettings={gallerySettings}
+            languageSwitcherSettings={languageSwitcherSettings}
+            navigationLanguageSettings={navigationLanguageSettings}
             onSaveSettings={async (newSettings) => {
               setActiveLanguages(newSettings.activeLanguages);
               if (newSettings.defaultLanguage) {
@@ -1071,6 +1105,12 @@ export function AdminApp({
               }
               if (newSettings.gallerySettings) {
                 setGallerySettings(newSettings.gallerySettings);
+              }
+              if (newSettings.languageSwitcherSettings) {
+                setLanguageSwitcherSettings(newSettings.languageSwitcherSettings);
+              }
+              if (newSettings.navigationLanguageSettings) {
+                setNavigationLanguageSettings(newSettings.navigationLanguageSettings);
               }
               try {
                 const res = await fetch("/api/cms/settings", {
@@ -1095,6 +1135,12 @@ export function AdminApp({
                   }
                   if (saved.gallerySettings) {
                     setGallerySettings(saved.gallerySettings);
+                  }
+                  if (saved.languageSwitcherSettings) {
+                    setLanguageSwitcherSettings(saved.languageSwitcherSettings);
+                  }
+                  if (saved.navigationLanguageSettings) {
+                    setNavigationLanguageSettings(saved.navigationLanguageSettings);
                   }
                 }
                 if (newSettings.adminLanguage) {

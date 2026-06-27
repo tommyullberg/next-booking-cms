@@ -5,6 +5,7 @@ import { useSession } from "next-auth/react";
 import {
   CMSField,
   CMSPageData,
+  resolveLocalizedPageTitle,
   useCMSPage,
   useEditorStore,
 } from "@next-booking/cms-core";
@@ -39,7 +40,7 @@ export function PageHeroBanner({
   if (hasHeroImage) {
     return (
       <section className="relative overflow-hidden rounded-2xl border border-slate-200/80 dark:border-slate-800 bg-slate-900 shadow-lg shadow-slate-950/10 dark:shadow-black/40">
-        <CMSField.Image nbr={1} alt={page.page_title}>
+        <CMSField.Image nbr={1} alt={resolveLocalizedPageTitle(page)}>
           {(imageUrl, _field, altText) => (
             <img
               src={imageUrl}

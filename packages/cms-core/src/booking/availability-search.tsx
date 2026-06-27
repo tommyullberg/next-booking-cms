@@ -32,6 +32,11 @@ import {
   FormField,
   Loader,
 } from "@cms/components/ui";
+import {
+  usePublicLocale,
+  usePublicTranslations,
+} from "@cms/i18n/public/provider";
+import { getPublicIntlTag } from "@cms/i18n/public/get-public-messages";
 
 /** Minimum time (in ms) to display the search loader animation when triggered */
 export const MIN_SEARCH_LOADER_DURATION_MS = 900;
@@ -69,6 +74,10 @@ export function AvailabilitySearch({
   className = "",
   initialObjectId,
 }: AvailabilitySearchProps) {
+  const publicLocale = usePublicLocale();
+  const t = usePublicTranslations("availabilitySearch");
+  const intlTag = getPublicIntlTag(publicLocale);
+
   // Fetch available booking units and global booking settings
   const { data: bookingObjects = [] } = useBookingObjectsQuery();
   const { data: bookingSettings } = useBookingSettingsQuery();
@@ -196,7 +205,7 @@ export function AvailabilitySearch({
         <div>
           <label className="block text-[11px] font-semibold uppercase tracking-wider text-neutral-700 dark:text-slate-400 mb-1 flex items-center gap-1.5">
             <Home className="w-3.5 h-3.5 text-sky-600 dark:text-sky-400" />
-            <span>Boende</span>
+            <span>{t("accommodationLabel")}</span>
           </label>
           <select
             value={selectedObjectId}
@@ -218,7 +227,7 @@ export function AvailabilitySearch({
             className="w-full rounded-xl border border-neutral-400/80 dark:border-slate-700 bg-white dark:bg-slate-950/70 p-2.5 text-xs font-medium text-neutral-900 dark:text-white focus:outline-none focus:border-sky-500 transition-colors"
           >
             <option value="all" className="bg-white dark:bg-slate-900 text-neutral-900 dark:text-white">
-              Alla objekt
+              {t("allUnits")}
             </option>
             {bookingObjects.map((obj: any) => (
               <option
@@ -236,7 +245,7 @@ export function AvailabilitySearch({
         <div>
           <label className="block text-[11px] font-semibold uppercase tracking-wider text-neutral-700 dark:text-slate-400 mb-1 flex items-center gap-1.5">
             <Calendar className="w-3.5 h-3.5 text-sky-600 dark:text-sky-400" />
-            <span>Incheckning</span>
+            <span>{t("checkInLabel")}</span>
           </label>
           <DatePicker
             value={startDate}
@@ -244,7 +253,7 @@ export function AvailabilitySearch({
               setStartDate(val);
               setDatesManuallyModified(true);
             }}
-            locale="sv"
+            locale={publicLocale}
             allowClear={false}
             minDate={new Date().toISOString().split("T")[0]}
           />
@@ -254,7 +263,7 @@ export function AvailabilitySearch({
         <div>
           <label className="block text-[11px] font-semibold uppercase tracking-wider text-neutral-700 dark:text-slate-400 mb-1 flex items-center gap-1.5">
             <Calendar className="w-3.5 h-3.5 text-sky-600 dark:text-sky-400" />
-            <span>Utcheckning</span>
+            <span>{t("checkOutLabel")}</span>
           </label>
           <DatePicker
             value={endDate}
@@ -262,7 +271,7 @@ export function AvailabilitySearch({
               setEndDate(val);
               setDatesManuallyModified(true);
             }}
-            locale="sv"
+            locale={publicLocale}
             allowClear={false}
             minDate={startDate}
           />
@@ -272,7 +281,7 @@ export function AvailabilitySearch({
         <div>
           <label className="block text-[11px] font-semibold uppercase tracking-wider text-neutral-700 dark:text-slate-400 mb-1 flex items-center gap-1.5">
             <Users className="w-3.5 h-3.5 text-sky-600 dark:text-sky-400" />
-            <span>Personer / Djur</span>
+            <span>{t("guestsPetsLabel")}</span>
           </label>
           <div className="grid grid-cols-2 gap-1.5">
             <select
@@ -282,7 +291,7 @@ export function AvailabilitySearch({
             >
               {[1, 2, 3, 4, 5, 6, 8, 10].map((n) => (
                 <option key={n} value={n} className="bg-white dark:bg-slate-900 text-neutral-900 dark:text-white">
-                  {n} pers
+                  {n === 1 ? t("guestsOptionSingular") : t("guestsOption", { count: n })}
                 </option>
               ))}
             </select>
@@ -291,9 +300,9 @@ export function AvailabilitySearch({
               onChange={(e) => setPets(Number(e.target.value))}
               className="w-full rounded-xl border border-neutral-400/80 dark:border-slate-700 bg-white dark:bg-slate-950/70 p-2.5 text-xs font-medium text-neutral-900 dark:text-white focus:outline-none focus:border-sky-500 transition-colors"
             >
-              <option value={0} className="bg-white dark:bg-slate-900 text-neutral-900 dark:text-white">Inga djur</option>
-              <option value={1} className="bg-white dark:bg-slate-900 text-neutral-900 dark:text-white">1 husdjur</option>
-              <option value={2} className="bg-white dark:bg-slate-900 text-neutral-900 dark:text-white">2 husdjur</option>
+              <option value={0} className="bg-white dark:bg-slate-900 text-neutral-900 dark:text-white">{t("noPets")}</option>
+              <option value={1} className="bg-white dark:bg-slate-900 text-neutral-900 dark:text-white">{t("onePet")}</option>
+              <option value={2} className="bg-white dark:bg-slate-900 text-neutral-900 dark:text-white">{t("twoPets")}</option>
             </select>
           </div>
         </div>
@@ -302,17 +311,17 @@ export function AvailabilitySearch({
         <div>
           <label className="block text-[11px] font-semibold uppercase tracking-wider text-neutral-700 dark:text-slate-400 mb-1 flex items-center gap-1.5">
             <Sparkles className="w-3.5 h-3.5 text-amber-500" />
-            <span>Flexibla datum</span>
+            <span>{t("flexDatesLabel")}</span>
           </label>
           <select
             value={flexDays}
             onChange={(e) => setFlexDays(Number(e.target.value))}
             className="w-full rounded-xl border border-neutral-400/80 dark:border-slate-700 bg-white dark:bg-slate-950/70 p-2.5 text-xs font-medium text-neutral-900 dark:text-white focus:outline-none focus:border-sky-500 transition-colors"
           >
-            <option value={0} className="bg-white dark:bg-slate-900 text-slate-900 dark:text-white">Exakta datum (+- 0 dagar)</option>
-            <option value={1} className="bg-white dark:bg-slate-900 text-slate-900 dark:text-white">+- 1 dag</option>
-            <option value={2} className="bg-white dark:bg-slate-900 text-slate-900 dark:text-white">+- 2 dagar (rekommenderas)</option>
-            <option value={3} className="bg-white dark:bg-slate-900 text-slate-900 dark:text-white">+- 3 dagar</option>
+            <option value={0} className="bg-white dark:bg-slate-900 text-slate-900 dark:text-white">{t("flexExact")}</option>
+            <option value={1} className="bg-white dark:bg-slate-900 text-slate-900 dark:text-white">{t("flexOneDay")}</option>
+            <option value={2} className="bg-white dark:bg-slate-900 text-slate-900 dark:text-white">{t("flexTwoDays")}</option>
+            <option value={3} className="bg-white dark:bg-slate-900 text-slate-900 dark:text-white">{t("flexThreeDays")}</option>
           </select>
         </div>
 
@@ -328,7 +337,7 @@ export function AvailabilitySearch({
             ) : (
               <Search className="w-4 h-4" />
             )}
-            <span>Sök ledigt boende</span>
+            <span>{t("searchButton")}</span>
           </button>
         </div>
       </form>
@@ -339,7 +348,7 @@ export function AvailabilitySearch({
           {/* Error Banner */}
           {!isSearching && data?.error && (
             <Alert variant="destructive">
-              <AlertTitle>Fel vid sökning</AlertTitle>
+              <AlertTitle>{t("searchErrorTitle")}</AlertTitle>
               <AlertDescription>{data.error}</AlertDescription>
             </Alert>
           )}
@@ -349,7 +358,9 @@ export function AvailabilitySearch({
             <div className="flex items-center gap-2.5">
               <span className="h-3 w-3 rounded-full bg-emerald-500 inline-block shadow-sm shadow-emerald-500/50" />
               <h3 className="text-base font-bold text-slate-900 dark:text-white">
-                Exakta träffar ({isSearching ? "..." : data?.exactMatches?.length || 0})
+                {t("exactMatchesHeading", {
+                  count: isSearching ? "..." : data?.exactMatches?.length || 0,
+                })}
               </h3>
             </div>
 
@@ -357,12 +368,12 @@ export function AvailabilitySearch({
               <Loader
                 variant="scanner"
                 theme="emerald"
-                label="Söker exakta datumträffar..."
-                sublabel="Skannar kalendrar, bytesdagar och stugkapacitet i realtid"
+                label={t("exactLoaderLabel")}
+                sublabel={t("exactLoaderSublabel")}
               />
             ) : data?.exactMatches?.length === 0 ? (
               <div className="rounded-2xl border border-dashed border-slate-300 bg-slate-50/50 dark:border-slate-800 dark:bg-slate-900/40 p-6 text-center text-xs text-slate-600 dark:text-slate-400">
-                Inga exakta matchningar hittades för de valda datumen. Se alternativa förslag nedan.
+                {t("noExactMatches")}
               </div>
             ) : (
               <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
@@ -377,24 +388,33 @@ export function AvailabilitySearch({
                           {item.object.name}
                         </h4>
                         <span className="rounded-full bg-emerald-500/15 text-emerald-800 dark:text-emerald-300 border border-emerald-500/30 px-2.5 py-0.5 text-[11px] font-semibold">
-                          Ledig
+                          {t("availableBadge")}
                         </span>
                       </div>
                       <p className="text-xs text-slate-600 dark:text-slate-300 mb-3">
-                        {item.startDate} till {item.endDate} ({item.nights} nätter) · {item.object.bed_count} bäddar · {item.object.size_sqm || 140} kvm
+                        {t("dateRangeNights", {
+                          start: item.startDate,
+                          end: item.endDate,
+                          nights: item.nights,
+                        })}{" "}
+                        ·{" "}
+                        {t("unitSpecs", {
+                          beds: item.object.bed_count || 0,
+                          sqm: item.object.size_sqm || 140,
+                        })}
                       </p>
                     </div>
 
                     <div className="flex items-center justify-between border-t border-slate-100 dark:border-slate-800 pt-3">
                       <div>
-                        <span className="text-xs text-slate-500 dark:text-slate-400">Totalpris:</span>
+                        <span className="text-xs text-slate-500 dark:text-slate-400">{t("totalPriceLabel")}</span>
                         {item.hasPriceError ? (
                           <div className="text-xs font-semibold text-rose-600 dark:text-rose-400">
-                            {item.priceErrorMessage || "Prisuppgift saknas"}
+                            {item.priceErrorMessage || t("priceMissing")}
                           </div>
                         ) : (
                           <div className="text-base font-bold text-sky-700 dark:text-sky-400 font-mono">
-                            {item.totalPrice.toLocaleString("sv-SE")} SEK
+                            {item.totalPrice.toLocaleString(intlTag)} SEK
                           </div>
                         )}
                       </div>
@@ -403,10 +423,10 @@ export function AvailabilitySearch({
                         type="button"
                         onClick={() => handleBookItem(item)}
                         disabled={item.hasPriceError}
-                        title={item.hasPriceError ? (item.priceErrorMessage || "Kan ej bokas utan prissättning") : undefined}
+                        title={item.hasPriceError ? (item.priceErrorMessage || t("cannotBookWithoutPrice")) : undefined}
                         className="flex items-center gap-1.5 rounded-xl bg-sky-700 px-4 py-2 text-xs font-semibold text-white hover:bg-sky-600 transition shadow-md shadow-sky-700/20 disabled:opacity-50 disabled:cursor-not-allowed cursor-pointer"
                       >
-                        <span>Boka nu</span>
+                        <span>{t("bookNow")}</span>
                         <ArrowRight className="w-3.5 h-3.5" />
                       </button>
                     </div>
@@ -422,7 +442,10 @@ export function AvailabilitySearch({
               <div className="flex items-center gap-2.5">
                 <span className="h-3 w-3 rounded-full bg-amber-500 inline-block shadow-sm shadow-amber-500/50" />
                 <h3 className="text-base font-bold text-slate-900 dark:text-white">
-                  Alternativa förslag inom +-{flexDays} dagar ({isSearching ? "..." : data?.alternatives?.length || 0})
+                  {t("alternativesHeading", {
+                    days: flexDays,
+                    count: isSearching ? "..." : data?.alternatives?.length || 0,
+                  })}
                 </h3>
               </div>
 
@@ -430,12 +453,12 @@ export function AvailabilitySearch({
                 <Loader
                   variant="scanner"
                   theme="amber"
-                  label={`Söker alternativa datum inom +-${flexDays} dagar...`}
-                  sublabel="Utvärderar närliggande in- och utcheckningsdagar"
+                  label={t("altLoaderLabel", { days: flexDays })}
+                  sublabel={t("altLoaderSublabel")}
                 />
               ) : data?.alternatives?.length === 0 ? (
                 <div className="rounded-2xl border border-dashed border-slate-300 bg-slate-50/50 dark:border-slate-800 dark:bg-slate-900/40 p-6 text-center text-xs text-slate-600 dark:text-slate-400">
-                  Inga alternativa datum tillgängliga inom vald tidsram.
+                  {t("noAlternatives")}
                 </div>
               ) : (
                 <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
@@ -450,24 +473,33 @@ export function AvailabilitySearch({
                             {item.object.name}
                           </h4>
                           <span className="rounded-full bg-amber-500/15 text-amber-800 dark:text-amber-300 border border-amber-500/30 px-2.5 py-0.5 text-[11px] font-semibold">
-                            {item.offsetDays && item.offsetDays > 0 ? `+${item.offsetDays} dagar` : `${item.offsetDays} dagar`}
+                            {item.offsetDays && item.offsetDays > 0
+                              ? t("offsetDaysPositive", { days: item.offsetDays })
+                              : t("offsetDays", { days: item.offsetDays || 0 })}
                           </span>
                         </div>
                         <p className="text-xs text-slate-700 dark:text-slate-300 mb-3">
-                          Föreslaget datum: <strong className="font-semibold text-slate-900 dark:text-amber-300">{item.startDate} till {item.endDate}</strong> ({item.nights} nätter)
+                          {t("suggestedDateLabel")}{" "}
+                          <strong className="font-semibold text-slate-900 dark:text-amber-300">
+                            {t("dateRangeNights", {
+                              start: item.startDate,
+                              end: item.endDate,
+                              nights: item.nights,
+                            })}
+                          </strong>
                         </p>
                       </div>
 
                       <div className="flex items-center justify-between border-t border-amber-500/20 dark:border-slate-800 pt-3">
                         <div>
-                          <span className="text-xs text-slate-500 dark:text-slate-400">Totalpris:</span>
+                          <span className="text-xs text-slate-500 dark:text-slate-400">{t("totalPriceLabel")}</span>
                           {item.hasPriceError ? (
                             <div className="text-xs font-semibold text-rose-600 dark:text-rose-400">
-                              {item.priceErrorMessage || "Prisuppgift saknas"}
+                              {item.priceErrorMessage || t("priceMissing")}
                             </div>
                           ) : (
                             <div className="text-base font-bold text-slate-900 dark:text-white font-mono">
-                              {item.totalPrice.toLocaleString("sv-SE")} SEK
+                              {item.totalPrice.toLocaleString(intlTag)} SEK
                             </div>
                           )}
                         </div>
@@ -476,10 +508,10 @@ export function AvailabilitySearch({
                           type="button"
                           onClick={() => handleBookItem(item)}
                           disabled={item.hasPriceError}
-                          title={item.hasPriceError ? (item.priceErrorMessage || "Kan ej väljas utan prissättning") : undefined}
+                          title={item.hasPriceError ? (item.priceErrorMessage || t("cannotSelectWithoutPrice")) : undefined}
                           className="flex items-center gap-1.5 rounded-xl bg-amber-600 px-4 py-2 text-xs font-semibold text-white hover:bg-amber-500 transition shadow-md shadow-amber-600/20 disabled:opacity-50 disabled:cursor-not-allowed cursor-pointer"
                         >
-                          <span>Välj datum</span>
+                          <span>{t("selectDates")}</span>
                           <ArrowRight className="w-3.5 h-3.5" />
                         </button>
                       </div>
@@ -505,58 +537,63 @@ export function AvailabilitySearch({
             hideCloseButton
             className="w-full max-w-md rounded-3xl border border-slate-200 bg-white p-6 shadow-2xl dark:border-slate-800 dark:bg-slate-900 text-slate-900 dark:text-white"
           >
-            <DialogTitle className="text-lg font-bold mb-1">Bekräfta bokningsförfrågan</DialogTitle>
+            <DialogTitle className="text-lg font-bold mb-1">{t("modalTitle")}</DialogTitle>
             <DialogDescription className="text-xs text-slate-500 dark:text-slate-400 mb-4">
-              {bookingModalItem.object.name}: {bookingModalItem.startDate} till {bookingModalItem.endDate} ({bookingModalItem.nights} nätter)
+              {t("modalDesc", {
+                name: bookingModalItem.object.name,
+                start: bookingModalItem.startDate,
+                end: bookingModalItem.endDate,
+                nights: bookingModalItem.nights,
+              })}
             </DialogDescription>
 
             {bookingSuccess ? (
               <div className="flex flex-col items-center justify-center p-6 text-center text-emerald-600 dark:text-emerald-400 space-y-2">
                 <CheckCircle2 className="w-12 h-12" />
-                <h4 className="font-bold text-sm">Bokningsförfrågan mottagen!</h4>
+                <h4 className="font-bold text-sm">{t("successTitle")}</h4>
                 <p className="text-xs text-slate-500">
-                  Bekräftelse har skickats till din e-post och perioden är nu reserverad.
+                  {t("successDesc")}
                 </p>
               </div>
             ) : (
               <form onSubmit={handleConfirmBooking} className="space-y-4">
                 {/* required={false}: inputs keep their native required attribute but no asterisk is shown, as before */}
-                <FormField label="Namn" required={false} labelVariant="booking">
+                <FormField label={t("nameLabel")} required={false} labelVariant="booking">
                   <input
                     type="text"
                     required
                     value={customerName}
                     onChange={(e) => setCustomerName(e.target.value)}
-                    placeholder="För- och efternamn"
+                    placeholder={t("namePlaceholder")}
                     className="w-full rounded-xl border border-slate-300 dark:border-slate-700 bg-slate-50/60 dark:bg-slate-950/70 p-2.5 text-xs text-slate-900 dark:text-white focus:outline-none focus:border-sky-500"
                   />
                 </FormField>
 
-                <FormField label="E-postadress" required={false} labelVariant="booking">
+                <FormField label={t("emailLabel")} required={false} labelVariant="booking">
                   <input
                     type="email"
                     required
                     value={customerEmail}
                     onChange={(e) => setCustomerEmail(e.target.value)}
-                    placeholder="namn@example.com"
+                    placeholder={t("emailPlaceholder")}
                     className="w-full rounded-xl border border-slate-300 dark:border-slate-700 bg-slate-50/60 dark:bg-slate-950/70 p-2.5 text-xs text-slate-900 dark:text-white focus:outline-none focus:border-sky-500"
                   />
                 </FormField>
 
-                <FormField label="Telefon" labelVariant="booking">
+                <FormField label={t("phoneLabel")} labelVariant="booking">
                   <input
                     type="tel"
                     value={customerPhone}
                     onChange={(e) => setCustomerPhone(e.target.value)}
-                    placeholder="+46 70 123 4567"
+                    placeholder={t("phonePlaceholder")}
                     className="w-full rounded-xl border border-slate-300 dark:border-slate-700 bg-slate-50/60 dark:bg-slate-950/70 p-2.5 text-xs text-slate-900 dark:text-white focus:outline-none focus:border-sky-500"
                   />
                 </FormField>
 
                 <div className="border-t border-slate-200 dark:border-slate-800 pt-3 flex items-center justify-between">
-                  <span className="text-xs text-slate-500">Totalt:</span>
+                  <span className="text-xs text-slate-500">{t("totalLabel")}</span>
                   <span className="text-sm font-bold text-sky-700 dark:text-sky-400">
-                    {bookingModalItem.totalPrice.toLocaleString("sv-SE")} SEK
+                    {bookingModalItem.totalPrice.toLocaleString(intlTag)} SEK
                   </span>
                 </div>
 
@@ -567,7 +604,7 @@ export function AvailabilitySearch({
                     size="sm"
                     onClick={() => setBookingModalItem(null)}
                   >
-                    Avbryt
+                    {t("cancel")}
                   </Button>
                   <Button
                     type="submit"
@@ -575,7 +612,7 @@ export function AvailabilitySearch({
                     size="sm"
                     loading={createMutation.isPending}
                   >
-                    <span>Skicka förfrågan</span>
+                    <span>{t("submitButton")}</span>
                   </Button>
                 </div>
               </form>

@@ -228,7 +228,7 @@ export function FloatingPanel({ className = "" }: FloatingPanelProps) {
   return (
     <aside
       ref={settingsRef}
-      aria-label="CMS Inline Editor Toolbar"
+      aria-label={t("toolbarAriaLabel")}
       className={`fixed ${getPositionClasses()} z-50 transition-all duration-300 ${className}`}
     >
       <div
@@ -459,7 +459,26 @@ export function FloatingPanel({ className = "" }: FloatingPanelProps) {
                   {t("placementOnScreen")}
                 </label>
                 <span className="text-[10px] text-sky-400">
-                  {isVertical ? config.verticalPlacement : config.horizontalPlacement}
+                  {(() => {
+                    const labels: Record<string, string> = {
+                      "top-left": t("posTopLeft"),
+                      "top-center": t("posTopCenter"),
+                      "top-right": t("posTopRight"),
+                      "bottom-left": t("posBottomLeft"),
+                      "bottom-center": t("posBottomCenter"),
+                      "bottom-right": t("posBottomRight"),
+                      "left-top": t("posLeftTop"),
+                      "left-middle": t("posLeftMiddle"),
+                      "left-bottom": t("posLeftBottom"),
+                      "right-top": t("posRightTop"),
+                      "right-middle": t("posRightMiddle"),
+                      "right-bottom": t("posRightBottom"),
+                    };
+                    const activeKey = isVertical
+                      ? config.verticalPlacement
+                      : config.horizontalPlacement;
+                    return labels[activeKey] || activeKey;
+                  })()}
                 </span>
               </div>
 

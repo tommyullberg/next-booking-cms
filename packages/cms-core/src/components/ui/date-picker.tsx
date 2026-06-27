@@ -3,15 +3,11 @@
 import React, { useState, useEffect, useRef } from "react";
 import { Calendar as CalendarIcon, ChevronLeft, ChevronRight, X } from "lucide-react";
 import {
-  MONTH_NAMES_EN,
-  MONTH_NAMES_SV,
-  WEEKDAY_SHORT_EN,
-  WEEKDAY_SHORT_SV,
   toISODateString,
   parseISODate,
   getISOWeekNumber,
 } from "@cms/constants/dates";
-import { AdminLanguage } from "@cms/constants/languages";
+import { getPublicMessages } from "@cms/i18n/public/get-public-messages";
 import { Button } from "./button";
 import { IconButton } from "./icon-button";
 
@@ -19,7 +15,7 @@ export interface DatePickerProps {
   value: string; // ISO string "YYYY-MM-DD" or ""
   onChange: (val: string) => void;
   placeholder?: string;
-  locale?: AdminLanguage;
+  locale?: string;
   disabled?: boolean;
   minDate?: string; // "YYYY-MM-DD"
   maxDate?: string; // "YYYY-MM-DD"
@@ -118,14 +114,14 @@ export function DatePicker({
     };
   }, [isOpen]);
 
-  const monthNames = locale === "sv" ? MONTH_NAMES_SV : MONTH_NAMES_EN;
-  const weekdayNames = locale === "sv" ? WEEKDAY_SHORT_SV : WEEKDAY_SHORT_EN;
-  const defaultPlaceholder = locale === "sv" ? "ÅÅÅÅ-MM-DD" : "YYYY-MM-DD";
+  const dateMessages = getPublicMessages(locale).dates;
+  const monthNames = dateMessages.months;
+  const weekdayNames = dateMessages.weekdaysShort;
+  const defaultPlaceholder = dateMessages.selectDate;
   const effectivePlaceholder = placeholder || defaultPlaceholder;
-  const effectiveClearLabel =
-    clearLabel || (locale === "sv" ? "Rensa" : "Clear");
-  const todayLabel = locale === "sv" ? "Idag" : "Today";
-  const weekColHeader = locale === "sv" ? "V." : "Wk";
+  const effectiveClearLabel = clearLabel || dateMessages.clear;
+  const todayLabel = dateMessages.today;
+  const weekColHeader = dateMessages.weekShort;
 
   const handlePrevMonth = (e: React.MouseEvent) => {
     e.stopPropagation();
@@ -303,7 +299,7 @@ export function DatePicker({
         <button
           type="button"
           tabIndex={-1}
-          aria-label="Toggle calendar"
+          aria-label={dateMessages.openCalendar}
           className="flex items-center justify-center px-3 py-2.5 bg-slate-100 dark:bg-slate-900/70 border-r border-slate-200 dark:border-slate-800 text-slate-500 dark:text-slate-400 hover:text-sky-500 dark:hover:text-sky-400 transition"
         >
           <CalendarIcon className="w-4 h-4" />
@@ -372,7 +368,7 @@ export function DatePicker({
                 variant="ghost"
                 onClick={handlePrevMonth}
                 className="w-7 h-7 rounded-lg border border-slate-200 dark:border-slate-800 bg-slate-50 dark:bg-slate-900/80 text-slate-600 dark:text-slate-400 hover:text-slate-900 dark:hover:text-white hover:border-slate-300 dark:hover:border-slate-700 hover:bg-slate-100 dark:hover:bg-slate-800"
-                aria-label="Previous month"
+                aria-label={dateMessages.previousMonth}
               >
                 <ChevronLeft className="w-3.5 h-3.5" />
               </IconButton>
@@ -382,7 +378,7 @@ export function DatePicker({
                 variant="ghost"
                 onClick={handleNextMonth}
                 className="w-7 h-7 rounded-lg border border-slate-200 dark:border-slate-800 bg-slate-50 dark:bg-slate-900/80 text-slate-600 dark:text-slate-400 hover:text-slate-900 dark:hover:text-white hover:border-slate-300 dark:hover:border-slate-700 hover:bg-slate-100 dark:hover:bg-slate-800"
-                aria-label="Next month"
+                aria-label={dateMessages.nextMonth}
               >
                 <ChevronRight className="w-3.5 h-3.5" />
               </IconButton>

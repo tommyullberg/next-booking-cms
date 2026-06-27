@@ -6,7 +6,9 @@ import {
   InlineEditor,
   CMSQueryProvider,
   CMSPageData,
+  CMSNavigationSection,
   formatTemplateLabel,
+  resolveLocalizedPageTitle,
 } from "@next-booking/cms-core";
 import { ThemeToggle } from "./theme-toggle";
 import { SiteHeader } from "./site-header";
@@ -33,6 +35,8 @@ export function DemoSiteLayout({
 }) {
   const [isMenuOpen, setIsMenuOpen] = useState(false);
   const isHomepage = Number(page.id) === 1001;
+  const navSections: CMSNavigationSection[] = page.navigation_sections || [];
+  const rootSection = navSections.find((s) => s.is_root);
   const templateLabel = formatTemplateLabel(
     isHomepage ? "startpage" : page.template_name || "article"
   );
@@ -76,7 +80,8 @@ export function DemoSiteLayout({
           <SiteFooter
             brandName="NextBooking CMS"
             templateName={templateLabel}
-            pageTitle={page.page_title}
+            pageTitle={resolveLocalizedPageTitle(page)}
+            homeHref={rootSection?.start_page_url || "/"}
           />
 
           {/* Floating Inline Editor Toolbar */}

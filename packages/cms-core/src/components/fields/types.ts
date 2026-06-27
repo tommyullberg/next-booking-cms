@@ -1,4 +1,8 @@
-import { GallerySettings } from "@cms/types/settings";
+import {
+  DefaultLanguageUrlPrefix,
+  GallerySettings,
+  LanguageSwitcherSettings,
+} from "@cms/types/settings";
 import { TextFieldVariant, RichTextToolbarConfig } from "../rich-text/types";
 
 export interface CMSNavigationLink {
@@ -65,9 +69,18 @@ export interface CMSPageField {
 export interface CMSPageTranslation {
   locale: string;
   page_title: string;
+  slug?: string | null;
   link_description?: string | null;
   meta_title?: string | null;
   meta_description?: string | null;
+}
+
+export interface CMSPageLanguageContext {
+  currentLocale: string;
+  defaultLanguage: string;
+  urlPrefixMode: DefaultLanguageUrlPrefix;
+  siteActiveLanguages: string[];
+  switcherSettings: LanguageSwitcherSettings;
 }
 
 export interface CMSNavigationSectionLink {
@@ -75,6 +88,8 @@ export interface CMSNavigationSectionLink {
   label: string;
   url: string;
   status: string;
+  locale?: string;
+  fallback_locale?: string | null;
 }
 
 export interface CMSNavigationSection {
@@ -84,6 +99,7 @@ export interface CMSNavigationSection {
   is_root: boolean;
   start_page_id?: number | null;
   start_page_url: string | null;
+  fallback_locale?: string | null;
   items: CMSNavigationSectionLink[];
 }
 
@@ -95,11 +111,14 @@ export interface CMSPageData {
   categories?: Array<{ id: string; name: string; category_type_id: string }>;
   navigation_sections?: CMSNavigationSection[];
   gallery_settings?: GallerySettings;
+  language_context?: CMSPageLanguageContext;
+  current_locale?: string;
   page_title: string;
   link_description?: string | null;
   meta_title?: string | null;
   meta_description?: string | null;
   slug: string;
+  slug_mode?: string;
   status: string;
   active_languages?: string[] | null;
   page_fields: CMSPageField[];

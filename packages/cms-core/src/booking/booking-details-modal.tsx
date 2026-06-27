@@ -36,6 +36,7 @@ import {
   IconButton,
 } from "@cms/components/ui";
 import { useBookingSettingsQuery } from "./hooks";
+import { useEditorStore } from "@cms/state/editor-store";
 
 export interface BookingDetailsModalProps {
   booking: BookingItem | null;
@@ -52,8 +53,13 @@ export function BookingDetailsModal({
   onClose,
   onSave,
   initialMode = "view",
-  locale = "sv",
+  locale,
 }: BookingDetailsModalProps) {
+  const adminLanguage = useEditorStore((state) => state.adminLanguage);
+  const effectiveLocale: "sv" | "en" = locale ?? adminLanguage ?? "en";
+  const isEn = effectiveLocale === "en";
+  const intlTag = isEn ? "en-GB" : "sv-SE";
+  const currencySuffix = isEn ? "SEK" : "kr";
   const isBlocked = Boolean(
     booking && (
       booking.icalSourceId === "blocked_period" ||
@@ -122,60 +128,60 @@ export function BookingDetailsModal({
   if (!isImported) {
     if (!booking.customerPhone && !booking.customerMobile) {
       missingItems.push({
-        label: locale === "en" ? "Missing telephone / mobile" : "Telefon- eller mobilnummer saknas",
-        detail: locale === "en" ? "No contact phone has been entered" : "Inget telefonnummer registrerat för direktkontakt",
+        label: isEn ? "Missing telephone / mobile" : "Telefon- eller mobilnummer saknas",
+        detail: isEn ? "No contact phone has been entered" : "Inget telefonnummer registrerat för direktkontakt",
         severity: "high",
       });
     }
     if (!booking.customerEmail) {
       missingItems.push({
-        label: locale === "en" ? "Missing email address" : "E-postadress saknas",
-        detail: locale === "en" ? "Cannot send automatic confirmation or contract" : "Kan inte skicka automatisk bekräftelse eller avtal",
+        label: isEn ? "Missing email address" : "E-postadress saknas",
+        detail: isEn ? "Cannot send automatic confirmation or contract" : "Kan inte skicka automatisk bekräftelse eller avtal",
         severity: "high",
       });
     }
     if (!booking.addressLine1 || !booking.city) {
       missingItems.push({
-        label: locale === "en" ? "Incomplete postal address" : "Gatuadress eller ort saknas",
-        detail: locale === "en" ? "Street address and city needed for rental agreement" : "Gatuadress och postort behövs för komplett hyreskontrakt",
+        label: isEn ? "Incomplete postal address" : "Gatuadress eller ort saknas",
+        detail: isEn ? "Street address and city needed for rental agreement" : "Gatuadress och postort behövs för komplett hyreskontrakt",
         severity: "medium",
       });
     }
     if (!booking.price || booking.price <= 0) {
       missingItems.push({
-        label: locale === "en" ? "Total price not set" : "Överenskommet pris ej angivet",
-        detail: locale === "en" ? "Price is currently 0 SEK" : "Priset är satt till 0 kr eller ej specificerat",
+        label: isEn ? "Total price not set" : "Överenskommet pris ej angivet",
+        detail: isEn ? "Price is currently 0 SEK" : "Priset är satt till 0 kr eller ej specificerat",
         severity: "high",
       });
     }
     if (!booking.contractSentAt) {
       missingItems.push({
-        label: locale === "en" ? "Contract not sent" : "Kontrakt ej skickat",
-        detail: locale === "en" ? "No record of contract sent to tenant" : "Inget hyreskontrakt har skickats till gästen",
+        label: isEn ? "Contract not sent" : "Kontrakt ej skickat",
+        detail: isEn ? "No record of contract sent to tenant" : "Inget hyreskontrakt har skickats till gästen",
         severity: "medium",
       });
     } else if (!booking.contractReceivedAt) {
       missingItems.push({
-        label: locale === "en" ? "Contract not received/signed" : "Signerat kontrakt ej mottaget",
-        detail: locale === "en" ? "Contract sent but awaiting signed return copy" : "Kontrakt skickat men påskriven kopia har ännu inte inkommit",
+        label: isEn ? "Contract not received/signed" : "Signerat kontrakt ej mottaget",
+        detail: isEn ? "Contract sent but awaiting signed return copy" : "Kontrakt skickat men påskriven kopia har ännu inte inkommit",
         severity: "medium",
       });
     }
     if (!booking.depositPaidAt) {
       missingItems.push({
-        label: locale === "en" ? "Deposit not paid" : "Deposition / förskott ej betald",
+        label: isEn ? "Deposit not paid" : "Deposition / förskott ej betald",
         detail: booking.depositDueDate
-          ? `${locale === "en" ? "Due date:" : "Förfallodatum:"} ${booking.depositDueDate}`
-          : locale === "en" ? "No deposit payment registered" : "Ingen depositionsinbetalning registrerad",
+          ? `${isEn ? "Due date:" : "Förfallodatum:"} ${booking.depositDueDate}`
+          : isEn ? "No deposit payment registered" : "Ingen depositionsinbetalning registrerad",
         severity: "high",
       });
     }
     if (!booking.finalPaymentPaidAt) {
       missingItems.push({
-        label: locale === "en" ? "Final payment not paid" : "Slutbetalning ej gjord",
+        label: isEn ? "Final payment not paid" : "Slutbetalning ej gjord",
         detail: booking.finalPaymentDueDate
-          ? `${locale === "en" ? "Due date:" : "Förfallodatum:"} ${booking.finalPaymentDueDate}`
-          : locale === "en" ? "No final payment registered" : "Slutbetalning har ännu inte registrerats",
+          ? `${isEn ? "Due date:" : "Förfallodatum:"} ${booking.finalPaymentDueDate}`
+          : isEn ? "No final payment registered" : "Slutbetalning har ännu inte registrerats",
         severity: "high",
       });
     }
@@ -197,7 +203,10 @@ export function BookingDetailsModal({
         });
         if (!res.ok) {
           const err = await res.json();
-          throw new Error(err.error || "Misslyckades att spara bokningsuppgifter");
+          throw new Error(
+            err.error ||
+              (isEn ? "Failed to save booking details" : "Misslyckades att spara bokningsuppgifter")
+          );
         }
       }
       setSaveSuccess(true);
@@ -208,7 +217,9 @@ export function BookingDetailsModal({
         setTimeout(() => setSaveSuccess(false), 2500);
       }
     } catch (err: any) {
-      setSaveError(err.message || "Ett fel uppstod vid sparande");
+      setSaveError(
+        err.message || (isEn ? "An error occurred while saving" : "Ett fel uppstod vid sparande")
+      );
     } finally {
       setIsSaving(false);
     }
@@ -228,7 +239,7 @@ export function BookingDetailsModal({
         className="w-full max-w-4xl max-h-[92vh] rounded-2xl shadow-2xl p-0 overflow-hidden flex flex-col my-auto border border-slate-800 bg-slate-900"
       >
         <DialogDescription className="sr-only">
-          {booking.objectName}: {booking.startDate} till {booking.endDate}
+          {booking.objectName}: {booking.startDate} {isEn ? "to" : "till"} {booking.endDate}
         </DialogDescription>
 
         {/* Header */}
@@ -243,33 +254,33 @@ export function BookingDetailsModal({
                 )}
                 <span>
                   {isImported
-                    ? `Extern bokning: ${booking.customerName || "Booking.com"}`
-                    : `Bokning: ${booking.customerName || "Förfrågan"}`}
+                    ? `${isEn ? "External booking:" : "Extern bokning:"} ${booking.customerName || "Booking.com"}`
+                    : `${isEn ? "Booking:" : "Bokning:"} ${booking.customerName || (isEn ? "Inquiry" : "Förfrågan")}`}
                 </span>
               </DialogTitle>
 
                 {isImported ? (
                   <span className='inline-flex items-center gap-1 px-2.5 py-0.5 rounded-full text-[11px] font-semibold bg-amber-500/15 text-amber-300 border border-amber-500/30'>
                     <Lock className='w-3 h-3' />
-                    <span>iCal / Booking.com (Låst)</span>
+                    <span>{isEn ? "iCal / Booking.com (Locked)" : "iCal / Booking.com (Låst)"}</span>
                   </span>
                 ) : isBlocked ? (
                   <span className='inline-flex items-center gap-1 px-2.5 py-0.5 rounded-full text-[11px] font-semibold bg-purple-500/20 text-purple-300 border border-purple-500/40'>
                     <Lock className='w-3 h-3' />
-                    <span>Blockad</span>
+                    <span>{isEn ? "Blocked" : "Blockad"}</span>
                   </span>
                 ) : (
                   <span
                     className={`inline-flex items-center px-2.5 py-0.5 rounded-full text-[11px] font-semibold border ${
                       currentStatusConfig.color.badge
                     }`}>
-                    {currentStatusConfig.label[locale === "en" ? "en" : "sv"]}
+                    {currentStatusConfig.label[isEn ? "en" : "sv"]}
                   </span>
                 )}
 
                 {booking.isPreliminary && (
                   <span className='text-[10px] font-semibold px-2 py-0.5 rounded-full bg-amber-500/20 text-amber-300 border border-amber-500/40'>
-                    Preliminär
+                    {isEn ? "Preliminary" : "Preliminär"}
                   </span>
                 )}
               </div>
@@ -278,11 +289,11 @@ export function BookingDetailsModal({
                 <span className='font-semibold text-slate-200'>{booking.objectName}</span>
                 <span>•</span>
                 <span className='font-mono'>
-                  {booking.startDate} till {booking.endDate}
+                  {booking.startDate} {isEn ? "to" : "till"} {booking.endDate}
                 </span>
                 <span>•</span>
                 <span className='text-amber-300 font-semibold'>
-                  {calculateNights(booking.startDate, booking.endDate)} nätter
+                  {calculateNights(booking.startDate, booking.endDate)} {isEn ? "nights" : "nätter"}
                 </span>
               </div>
             </div>
@@ -296,7 +307,7 @@ export function BookingDetailsModal({
                   onClick={() => setMode("edit")}
                 >
                   <Edit3 className='w-3.5 h-3.5' />
-                  <span>Redigera bokning</span>
+                  <span>{isEn ? "Edit booking" : "Redigera bokning"}</span>
                 </Button>
               )}
 
@@ -307,7 +318,7 @@ export function BookingDetailsModal({
                   size='xs'
                   onClick={() => setMode("view")}
                 >
-                  Visa-läge
+                  {isEn ? "View mode" : "Visa-läge"}
                 </Button>
               )}
 
@@ -315,7 +326,7 @@ export function BookingDetailsModal({
                 type='button'
                 variant='ghost'
                 size='xs'
-                aria-label='Stäng'
+                aria-label={isEn ? "Close" : "Stäng"}
                 onClick={onClose}
                 className='text-slate-400 hover:text-white hover:bg-slate-800'
               >
@@ -330,7 +341,7 @@ export function BookingDetailsModal({
               variant="success"
               className="rounded-none border-x-0 border-t-0 px-6 py-2.5"
             >
-              Bokningsuppgifterna har sparats!
+              {isEn ? "Booking details have been saved!" : "Bokningsuppgifterna har sparats!"}
             </Alert>
           )}
 
@@ -350,10 +361,16 @@ export function BookingDetailsModal({
               <div className='p-4 rounded-xl border border-neutral-700 bg-neutral-900/50 text-xs text-neutral-200 space-y-2'>
                 <div className='flex items-center gap-2 font-semibold text-neutral-200'>
                   <Lock className='w-4 h-4 text-neutral-400 shrink-0' />
-                  <span>Perioden är internt blockerad för uthyrning</span>
+                  <span>
+                    {isEn
+                      ? "This period is internally blocked from rental"
+                      : "Perioden är internt blockerad för uthyrning"}
+                  </span>
                 </div>
                 <p className='text-slate-400 leading-relaxed text-[11px]'>
-                  Denna spärr är skapad manuellt i systemet (t.ex. för underhåll, egen användning eller stängd stuga). Den är inte importerad via Booking.com.
+                  {isEn
+                    ? "This block was created manually in the system (e.g. for maintenance, personal use, or closed dates). It was not imported from Booking.com."
+                    : "Denna spärr är skapad manuellt i systemet (t.ex. för underhåll, egen användning eller stängd stuga). Den är inte importerad via Booking.com."}
                 </p>
               </div>
             )}
@@ -363,10 +380,16 @@ export function BookingDetailsModal({
               <div className='p-4 rounded-xl border border-amber-500/30 bg-amber-950/20 text-xs text-amber-200 space-y-2'>
                 <div className='flex items-center gap-2 font-semibold text-amber-300'>
                   <Lock className='w-4 h-4 text-amber-400 shrink-0' />
-                  <span>Bokningen är importerad via iCal / Booking.com och låst för redigering</span>
+                  <span>
+                    {isEn
+                      ? "This booking was imported via iCal / Booking.com and is locked for editing"
+                      : "Bokningen är importerad via iCal / Booking.com och låst för redigering"}
+                  </span>
                 </div>
                 <p className='text-slate-300 leading-relaxed text-[11px]'>
-                  Denna reservation styrs automatiskt av det externa bokningssystemet. Status, vistelsedatum och gästuppgifter kan inte ändras manuellt här för att undvika osynkade dubbelbokningar. Vid datumändring eller avbokning, hantera ärendet direkt i Booking.com Extranet.
+                  {isEn
+                    ? "This reservation is managed automatically by the external booking system. Status, dates, and guest details cannot be changed manually here to avoid unsynced double bookings. Manage date changes or cancellations directly in Booking.com Extranet."
+                    : "Denna reservation styrs automatiskt av det externa bokningssystemet. Status, vistelsedatum och gästuppgifter kan inte ändras manuellt här för att undvika osynkade dubbelbokningar. Vid datumändring eller avbokning, hantera ärendet direkt i Booking.com Extranet."}
                 </p>
                 {booking.icalSourceId && (
                   <div className='flex items-center justify-between bg-slate-950/60 border border-slate-800 rounded-lg p-2 mt-2'>
@@ -381,7 +404,7 @@ export function BookingDetailsModal({
                       onClick={() => handleCopyUid(booking.icalSourceId)}
                       className='flex items-center gap-1 text-[10px] text-sky-400 hover:text-sky-300 transition shrink-0 ml-2'>
                       {copiedUid ? <Check className='w-3 h-3 text-emerald-400' /> : <Copy className='w-3 h-3' />}
-                      <span>{copiedUid ? "Kopierad!" : "Kopiera UID"}</span>
+                      <span>{copiedUid ? (isEn ? "Copied!" : "Kopierad!") : (isEn ? "Copy UID" : "Kopiera UID")}</span>
                     </button>
                   </div>
                 )}
@@ -397,19 +420,25 @@ export function BookingDetailsModal({
                     <div className='flex items-center justify-between'>
                       <span className='text-xs font-semibold uppercase tracking-wider text-slate-400 flex items-center gap-1.5'>
                         <AlertTriangle className='w-4 h-4 text-amber-400' />
-                        <span>Information som saknas / ej genomfört</span>
+                        <span>{isEn ? "Missing information / pending actions" : "Information som saknas / ej genomfört"}</span>
                       </span>
                       <span className='text-[10px] font-mono text-slate-400'>
                         {missingItems.length === 0
-                          ? "Komplett"
-                          : `${missingItems.length} punkter att åtgärda`}
+                          ? (isEn ? "Complete" : "Komplett")
+                          : isEn
+                            ? `${missingItems.length} items to review`
+                            : `${missingItems.length} punkter att åtgärda`}
                       </span>
                     </div>
 
                     {missingItems.length === 0 ? (
                       <div className='flex items-center gap-2 p-3 rounded-lg border border-emerald-500/30 bg-emerald-950/20 text-xs text-emerald-300'>
                         <CheckCircle2 className='w-4 h-4 text-emerald-400 shrink-0' />
-                        <span>Bokningen är komplett! Alla kontaktuppgifter, priser, avtal och betalningar är registrerade.</span>
+                        <span>
+                          {isEn
+                            ? "This booking is complete! All contact details, prices, contracts, and payments are recorded."
+                            : "Bokningen är komplett! Alla kontaktuppgifter, priser, avtal och betalningar är registrerade."}
+                        </span>
                       </div>
                     ) : (
                       <div className='grid grid-cols-1 sm:grid-cols-2 gap-2.5'>
@@ -440,16 +469,16 @@ export function BookingDetailsModal({
                 {/* Översikt & Delmål */}
                 <div className='p-4 rounded-xl border border-slate-800 bg-slate-950/60 space-y-3'>
                   <span className='text-xs font-semibold uppercase tracking-wider text-slate-400 block'>
-                    Status & Genomförda milstolpar
+                    {isEn ? "Status & Completed Milestones" : "Status & Genomförda milstolpar"}
                   </span>
                   <div className='flex items-center gap-3 flex-wrap'>
                     <div className='flex items-center gap-2'>
-                      <span className='text-xs text-slate-400'>Aktuell status:</span>
+                      <span className='text-xs text-slate-400'>{isEn ? "Current status:" : "Aktuell status:"}</span>
                       <span
                         className={`inline-flex items-center px-3 py-1 rounded-lg text-xs font-semibold border ${
                           currentStatusConfig.color.badge
                         }`}>
-                        {currentStatusConfig.label[locale === "en" ? "en" : "sv"]}
+                        {currentStatusConfig.label[isEn ? "en" : "sv"]}
                       </span>
                     </div>
 
@@ -466,7 +495,7 @@ export function BookingDetailsModal({
                               booking.contractSentAt ? "text-emerald-400" : "text-slate-600"
                             }`}
                           />
-                          <span>Kontrakt skickat</span>
+                          <span>{isEn ? "Contract sent" : "Kontrakt skickat"}</span>
                         </span>
 
                         <span
@@ -480,7 +509,7 @@ export function BookingDetailsModal({
                               booking.depositPaidAt ? "text-emerald-400" : "text-slate-600"
                             }`}
                           />
-                          <span>Deposition betald</span>
+                          <span>{isEn ? "Deposit paid" : "Deposition betald"}</span>
                         </span>
 
                         <span
@@ -494,7 +523,7 @@ export function BookingDetailsModal({
                               booking.finalPaymentPaidAt ? "text-emerald-400" : "text-slate-600"
                             }`}
                           />
-                          <span>Slutbetald</span>
+                          <span>{isEn ? "Paid in full" : "Slutbetald"}</span>
                         </span>
                       </div>
                     )}
@@ -508,39 +537,43 @@ export function BookingDetailsModal({
                     {/* Vistelse & Ekonomi */}
                     <div className='p-4 rounded-xl border border-slate-800 bg-slate-950/60 space-y-3'>
                       <span className='text-xs font-semibold uppercase tracking-wider text-slate-400 block'>
-                        Vistelse & Ekonomi
+                        {isEn ? "Stay & Pricing" : "Vistelse & Ekonomi"}
                       </span>
                       <div className='space-y-2 text-xs'>
                         <div className='flex items-center justify-between py-1 border-b border-slate-800/60'>
-                          <span className='text-slate-400'>Boendeobjekt:</span>
+                          <span className='text-slate-400'>{isEn ? "Property:" : "Boendeobjekt:"}</span>
                           <span className='font-semibold text-slate-200'>{booking.objectName}</span>
                         </div>
                         <div className='flex items-center justify-between py-1 border-b border-slate-800/60'>
-                          <span className='text-slate-400'>Ankomst (incheckning):</span>
-                          <span className='font-semibold text-slate-200'>{booking.startDate} (kl {checkInTime})</span>
-                        </div>
-                        <div className='flex items-center justify-between py-1 border-b border-slate-800/60'>
-                          <span className='text-slate-400'>Avresa (utcheckning):</span>
-                          <span className='font-semibold text-slate-200'>{booking.endDate} (kl {checkOutTime})</span>
-                        </div>
-                        <div className='flex items-center justify-between py-1 border-b border-slate-800/60'>
-                          <span className='text-slate-400'>Vistelselängd:</span>
-                          <span className='font-mono font-semibold text-amber-300'>
-                            {calculateNights(booking.startDate, booking.endDate)} nätter
+                          <span className='text-slate-400'>{isEn ? "Arrival (check-in):" : "Ankomst (incheckning):"}</span>
+                          <span className='font-semibold text-slate-200'>
+                            {booking.startDate} ({isEn ? `at ${checkInTime}` : `kl ${checkInTime}`})
                           </span>
                         </div>
                         <div className='flex items-center justify-between py-1 border-b border-slate-800/60'>
-                          <span className='text-slate-400'>Sällskap:</span>
+                          <span className='text-slate-400'>{isEn ? "Departure (check-out):" : "Avresa (utcheckning):"}</span>
+                          <span className='font-semibold text-slate-200'>
+                            {booking.endDate} ({isEn ? `at ${checkOutTime}` : `kl ${checkOutTime}`})
+                          </span>
+                        </div>
+                        <div className='flex items-center justify-between py-1 border-b border-slate-800/60'>
+                          <span className='text-slate-400'>{isEn ? "Length of stay:" : "Vistelselängd:"}</span>
+                          <span className='font-mono font-semibold text-amber-300'>
+                            {calculateNights(booking.startDate, booking.endDate)} {isEn ? "nights" : "nätter"}
+                          </span>
+                        </div>
+                        <div className='flex items-center justify-between py-1 border-b border-slate-800/60'>
+                          <span className='text-slate-400'>{isEn ? "Party:" : "Sällskap:"}</span>
                           <span className='text-slate-200'>
-                            {booking.adultsCount ?? 1} vuxna
-                            {booking.childrenCount ? `, ${booking.childrenCount} barn` : ""}
-                            {booking.petsCount ? `, ${booking.petsCount} husdjur` : ""}
+                            {booking.adultsCount ?? 1} {isEn ? "adults" : "vuxna"}
+                            {booking.childrenCount ? `, ${booking.childrenCount} ${isEn ? "children" : "barn"}` : ""}
+                            {booking.petsCount ? `, ${booking.petsCount} ${isEn ? "pets" : "husdjur"}` : ""}
                           </span>
                         </div>
                         <div className='flex items-center justify-between py-1 pt-2 font-semibold text-sm'>
-                          <span className='text-slate-300'>Överenskommet totalpris:</span>
+                          <span className='text-slate-300'>{isEn ? "Agreed total price:" : "Överenskommet totalpris:"}</span>
                           <span className='text-sky-300 font-mono'>
-                            {booking.price ? `${booking.price.toLocaleString("sv-SE")} kr` : "Ej fastställt"}
+                            {booking.price ? `${booking.price.toLocaleString(intlTag)} ${currencySuffix}` : (isEn ? "Not set" : "Ej fastställt")}
                           </span>
                         </div>
                       </div>
@@ -550,44 +583,44 @@ export function BookingDetailsModal({
                     {!isImported && (
                       <div className='p-4 rounded-xl border border-slate-800 bg-slate-950/60 space-y-3'>
                         <span className='text-xs font-semibold uppercase tracking-wider text-slate-400 block'>
-                          Betalningar & Delmål
+                          {isEn ? "Payments & Milestones" : "Betalningar & Delmål"}
                         </span>
                         <div className='space-y-2.5 text-xs'>
                           {/* Deposition */}
                           <div className='p-2.5 rounded-lg border border-slate-800 bg-slate-900/50 space-y-1.5'>
                             <div className='flex items-center justify-between'>
-                              <span className='font-semibold text-slate-300'>Deposition / Förskott</span>
+                              <span className='font-semibold text-slate-300'>{isEn ? "Deposit / Advance" : "Deposition / Förskott"}</span>
                               {booking.depositPaidAt ? (
                                 <span className='text-[10px] font-semibold text-emerald-400 flex items-center gap-1'>
                                   <CheckCircle2 className='w-3 h-3' />
-                                  <span>Betald: {booking.depositPaidAt}</span>
+                                  <span>{isEn ? "Paid:" : "Betald:"} {booking.depositPaidAt}</span>
                                 </span>
                               ) : (
-                                <span className='text-[10px] font-semibold text-amber-400'>Ej betald</span>
+                                <span className='text-[10px] font-semibold text-amber-400'>{isEn ? "Not paid" : "Ej betald"}</span>
                               )}
                             </div>
                             <div className='flex items-center justify-between text-[11px] text-slate-400'>
-                              <span>Belopp: {booking.depositAmount ? `${booking.depositAmount.toLocaleString("sv-SE")} kr` : "Ej angivet"}</span>
-                              <span>Förfallodatum: {booking.depositDueDate || "Ej satt"}</span>
+                              <span>{isEn ? "Amount:" : "Belopp:"} {booking.depositAmount ? `${booking.depositAmount.toLocaleString(intlTag)} ${currencySuffix}` : (isEn ? "Not set" : "Ej angivet")}</span>
+                              <span>{isEn ? "Due date:" : "Förfallodatum:"} {booking.depositDueDate || (isEn ? "Not set" : "Ej satt")}</span>
                             </div>
                           </div>
 
                           {/* Slutbetalning */}
                           <div className='p-2.5 rounded-lg border border-slate-800 bg-slate-900/50 space-y-1.5'>
                             <div className='flex items-center justify-between'>
-                              <span className='font-semibold text-slate-300'>Slutbetalning</span>
+                              <span className='font-semibold text-slate-300'>{isEn ? "Final payment" : "Slutbetalning"}</span>
                               {booking.finalPaymentPaidAt ? (
                                 <span className='text-[10px] font-semibold text-emerald-400 flex items-center gap-1'>
                                   <CheckCircle2 className='w-3 h-3' />
-                                  <span>Betald: {booking.finalPaymentPaidAt}</span>
+                                  <span>{isEn ? "Paid:" : "Betald:"} {booking.finalPaymentPaidAt}</span>
                                 </span>
                               ) : (
-                                <span className='text-[10px] font-semibold text-amber-400'>Ej betald</span>
+                                <span className='text-[10px] font-semibold text-amber-400'>{isEn ? "Not paid" : "Ej betald"}</span>
                               )}
                             </div>
                             <div className='flex items-center justify-between text-[11px] text-slate-400'>
-                              <span>Belopp: {booking.finalPaymentAmount ? `${booking.finalPaymentAmount.toLocaleString("sv-SE")} kr` : "Ej angivet"}</span>
-                              <span>Förfallodatum: {booking.finalPaymentDueDate || "Ej satt"}</span>
+                              <span>{isEn ? "Amount:" : "Belopp:"} {booking.finalPaymentAmount ? `${booking.finalPaymentAmount.toLocaleString(intlTag)} ${currencySuffix}` : (isEn ? "Not set" : "Ej angivet")}</span>
+                              <span>{isEn ? "Due date:" : "Förfallodatum:"} {booking.finalPaymentDueDate || (isEn ? "Not set" : "Ej satt")}</span>
                             </div>
                           </div>
                         </div>
@@ -598,22 +631,22 @@ export function BookingDetailsModal({
                     {!isImported && (
                       <div className='p-4 rounded-xl border border-slate-800 bg-slate-950/60 space-y-3'>
                         <span className='text-xs font-semibold uppercase tracking-wider text-slate-400 block'>
-                          Avtal & Kontrakt
+                          {isEn ? "Agreement & Contract" : "Avtal & Kontrakt"}
                         </span>
                         <div className='space-y-1.5 text-xs'>
                           <div className='flex items-center justify-between py-1 border-b border-slate-800/60'>
-                            <span className='text-slate-400'>Kontraktsnummer:</span>
+                            <span className='text-slate-400'>{isEn ? "Contract number:" : "Kontraktsnummer:"}</span>
                             <span className='font-mono font-semibold text-slate-200'>
-                              {booking.contractNumber || "Ej tilldelat"}
+                              {booking.contractNumber || (isEn ? "Not assigned" : "Ej tilldelat")}
                             </span>
                           </div>
                           <div className='flex items-center justify-between py-1 border-b border-slate-800/60'>
-                            <span className='text-slate-400'>Kontrakt skickat:</span>
-                            <span className='text-slate-200'>{booking.contractSentAt || "Ej skickat"}</span>
+                            <span className='text-slate-400'>{isEn ? "Contract sent:" : "Kontrakt skickat:"}</span>
+                            <span className='text-slate-200'>{booking.contractSentAt || (isEn ? "Not sent" : "Ej skickat")}</span>
                           </div>
                           <div className='flex items-center justify-between py-1'>
-                            <span className='text-slate-400'>Kontrakt mottaget / signerat:</span>
-                            <span className='text-slate-200'>{booking.contractReceivedAt || "Ej mottaget"}</span>
+                            <span className='text-slate-400'>{isEn ? "Contract received / signed:" : "Kontrakt mottaget / signerat:"}</span>
+                            <span className='text-slate-200'>{booking.contractReceivedAt || (isEn ? "Not received" : "Ej mottaget")}</span>
                           </div>
                         </div>
                       </div>
@@ -625,17 +658,17 @@ export function BookingDetailsModal({
                     {/* Hyresgäst information */}
                     <div className='p-4 rounded-xl border border-slate-800 bg-slate-950/60 space-y-3'>
                       <span className='text-xs font-semibold uppercase tracking-wider text-slate-400 block'>
-                        Hyresgästens uppgifter
+                        {isEn ? "Guest Details" : "Hyresgästens uppgifter"}
                       </span>
                       <div className='space-y-2 text-xs'>
                         <div className='flex items-center justify-between py-1 border-b border-slate-800/60'>
-                          <span className='text-slate-400'>Namn:</span>
+                          <span className='text-slate-400'>{isEn ? "Name:" : "Namn:"}</span>
                           <span className='font-semibold text-slate-200'>
-                            {booking.customerName || "Ej angivet"}
+                            {booking.customerName || (isEn ? "Not provided" : "Ej angivet")}
                           </span>
                         </div>
                         <div className='flex items-center justify-between py-1 border-b border-slate-800/60'>
-                          <span className='text-slate-400'>E-postadress:</span>
+                          <span className='text-slate-400'>{isEn ? "Email:" : "E-postadress:"}</span>
                           {booking.customerEmail ? (
                             <a
                               href={`mailto:${booking.customerEmail}`}
@@ -644,11 +677,11 @@ export function BookingDetailsModal({
                               <span>{booking.customerEmail}</span>
                             </a>
                           ) : (
-                            <span className='text-slate-500'>Ej angiven</span>
+                            <span className='text-slate-500'>{isEn ? "Not provided" : "Ej angiven"}</span>
                           )}
                         </div>
                         <div className='flex items-center justify-between py-1 border-b border-slate-800/60'>
-                          <span className='text-slate-400'>Mobiltelefon:</span>
+                          <span className='text-slate-400'>{isEn ? "Mobile:" : "Mobiltelefon:"}</span>
                           {booking.customerMobile ? (
                             <a
                               href={`tel:${booking.customerMobile}`}
@@ -657,11 +690,11 @@ export function BookingDetailsModal({
                               <span>{booking.customerMobile}</span>
                             </a>
                           ) : (
-                            <span className='text-slate-500'>Ej angiven</span>
+                            <span className='text-slate-500'>{isEn ? "Not provided" : "Ej angiven"}</span>
                           )}
                         </div>
                         <div className='flex items-center justify-between py-1 border-b border-slate-800/60'>
-                          <span className='text-slate-400'>Fast telefon:</span>
+                          <span className='text-slate-400'>{isEn ? "Phone:" : "Fast telefon:"}</span>
                           {booking.customerPhone ? (
                             <a
                               href={`tel:${booking.customerPhone}`}
@@ -670,11 +703,11 @@ export function BookingDetailsModal({
                               <span>{booking.customerPhone}</span>
                             </a>
                           ) : (
-                            <span className='text-slate-500'>Ej angiven</span>
+                            <span className='text-slate-500'>{isEn ? "Not provided" : "Ej angiven"}</span>
                           )}
                         </div>
                         <div className='flex items-start justify-between py-1'>
-                          <span className='text-slate-400'>Postadress:</span>
+                          <span className='text-slate-400'>{isEn ? "Address:" : "Postadress:"}</span>
                           <div className='text-right text-slate-200'>
                             {booking.addressLine1 || booking.city ? (
                               <>
@@ -683,10 +716,10 @@ export function BookingDetailsModal({
                                 <div>
                                   {booking.postalCode} {booking.city}
                                 </div>
-                                <div>{booking.country || "Sverige"}</div>
+                                <div>{booking.country || (isEn ? "Sweden" : "Sverige")}</div>
                               </>
                             ) : (
-                              <span className='text-slate-500'>Ej angiven</span>
+                              <span className='text-slate-500'>{isEn ? "Not provided" : "Ej angiven"}</span>
                             )}
                           </div>
                         </div>
@@ -696,23 +729,25 @@ export function BookingDetailsModal({
                     {/* Meddelanden och anteckningar */}
                     <div className='p-4 rounded-xl border border-slate-800 bg-slate-950/60 space-y-3'>
                       <span className='text-xs font-semibold uppercase tracking-wider text-slate-400 block'>
-                        Anteckningar & Önskemål
+                        {isEn ? "Notes & Requests" : "Anteckningar & Önskemål"}
                       </span>
                       {booking.customerNotes ? (
                         <div className='p-3 rounded-lg border border-slate-800 bg-slate-900/60 text-xs text-slate-200 space-y-1'>
                           <div className='text-[10px] font-semibold text-slate-400 uppercase tracking-wider'>
-                            Gästens meddelande:
+                            {isEn ? "Guest message:" : "Gästens meddelande:"}
                           </div>
                           <p className='whitespace-pre-wrap leading-relaxed'>{booking.customerNotes}</p>
                         </div>
                       ) : (
-                        <div className='text-xs text-slate-500 italic'>Inget meddelande från gästen.</div>
+                        <div className='text-xs text-slate-500 italic'>
+                          {isEn ? "No message from the guest." : "Inget meddelande från gästen."}
+                        </div>
                       )}
 
                       {!isImported && booking.adminNotes && (
                         <div className='p-3 rounded-lg border border-slate-800 bg-slate-900/40 text-xs text-slate-300 space-y-1 mt-2'>
                           <div className='text-[10px] font-semibold text-sky-400 uppercase tracking-wider'>
-                            Interna admin-anteckningar:
+                            {isEn ? "Internal admin notes:" : "Interna admin-anteckningar:"}
                           </div>
                           <p className='whitespace-pre-wrap leading-relaxed'>{booking.adminNotes}</p>
                         </div>
@@ -730,7 +765,7 @@ export function BookingDetailsModal({
                 <div className='p-4 rounded-xl border border-slate-800 bg-slate-950/60 space-y-3'>
                   <div className='flex items-center justify-between'>
                     <label className='text-xs font-semibold text-slate-400 uppercase tracking-wider'>
-                      Bokningsstatus
+                      {isEn ? "Booking status" : "Bokningsstatus"}
                     </label>
                     <div className='flex items-center gap-2'>
                       <span
@@ -744,7 +779,7 @@ export function BookingDetailsModal({
                             editForm.contractSentAt ? "text-emerald-400" : "text-slate-600"
                           }`}
                         />
-                        <span>Kontrakt skickat</span>
+                        <span>{isEn ? "Contract sent" : "Kontrakt skickat"}</span>
                       </span>
 
                       <span
@@ -758,7 +793,7 @@ export function BookingDetailsModal({
                             editForm.depositPaidAt ? "text-emerald-400" : "text-slate-600"
                           }`}
                         />
-                        <span>Deposition betald</span>
+                        <span>{isEn ? "Deposit paid" : "Deposition betald"}</span>
                       </span>
 
                       <span
@@ -772,7 +807,7 @@ export function BookingDetailsModal({
                             editForm.finalPaymentPaidAt ? "text-emerald-400" : "text-slate-600"
                           }`}
                         />
-                        <span>Slutbetald</span>
+                        <span>{isEn ? "Paid in full" : "Slutbetald"}</span>
                       </span>
                     </div>
                   </div>
@@ -799,7 +834,7 @@ export function BookingDetailsModal({
                               : ""
                           }`}>
                           <span className='truncate w-full'>
-                            {stOption.label[locale === "en" ? "en" : "sv"]}
+                            {stOption.label[isEn ? "en" : "sv"]}
                           </span>
                         </button>
                       );
@@ -814,15 +849,15 @@ export function BookingDetailsModal({
                     <div className='p-4 rounded-xl border border-slate-800 bg-slate-950/60 space-y-3'>
                       <div className='flex items-center justify-between'>
                         <span className='text-xs font-semibold text-slate-400 uppercase tracking-wider'>
-                          Vistelseperiod
+                          {isEn ? "Stay Period" : "Vistelseperiod"}
                         </span>
                         <span className='text-xs font-mono text-amber-300 font-semibold'>
-                          {calculateNights(editForm.startDate, editForm.endDate)} nätter
+                          {calculateNights(editForm.startDate, editForm.endDate)} {isEn ? "nights" : "nätter"}
                         </span>
                       </div>
 
                       <div className='grid grid-cols-2 gap-3 text-xs'>
-                        <FormField label='Ankomst (Incheckning)' labelVariant="muted" labelSize="sm">
+                        <FormField label={isEn ? "Arrival (Check-in)" : "Ankomst (Incheckning)"} labelVariant="muted" labelSize="sm">
                           <input
                             type='date'
                             value={editForm.startDate || ""}
@@ -830,7 +865,7 @@ export function BookingDetailsModal({
                             className='w-full rounded-lg border border-slate-700 bg-slate-900 p-2 text-xs text-white focus:border-sky-500 focus:outline-none'
                           />
                         </FormField>
-                        <FormField label='Avresa (Utcheckning)' labelVariant="muted" labelSize="sm">
+                        <FormField label={isEn ? "Departure (Check-out)" : "Avresa (Utcheckning)"} labelVariant="muted" labelSize="sm">
                           <input
                             type='date'
                             value={editForm.endDate || ""}
@@ -844,10 +879,10 @@ export function BookingDetailsModal({
                     {/* Ekonomi och avtal */}
                     <div className='p-4 rounded-xl border border-slate-800 bg-slate-950/60 space-y-4'>
                       <span className='text-xs font-semibold text-slate-400 uppercase tracking-wider block'>
-                        Kontrakt och betalning
+                        {isEn ? "Contract & Payment" : "Kontrakt och betalning"}
                       </span>
 
-                      <FormField label='Överenskommet totalpris (SEK)' labelVariant="muted" labelSize="sm">
+                      <FormField label={isEn ? "Agreed total price (SEK)" : "Överenskommet totalpris (SEK)"} labelVariant="muted" labelSize="sm">
                         {(control) => (
                           <div className='relative'>
                             <input
@@ -860,7 +895,7 @@ export function BookingDetailsModal({
                                   price: e.target.value ? Number(e.target.value) : null,
                                 })
                               }
-                              placeholder='t.ex. 13000'
+                              placeholder={isEn ? "e.g. 13000" : "t.ex. 13000"}
                               className='w-full rounded-lg border border-slate-700 bg-slate-900 p-2 pr-12 text-xs text-white font-mono focus:border-sky-500 focus:outline-none'
                             />
                             <span className='absolute right-3 top-2 text-xs text-slate-500'>SEK</span>
@@ -872,17 +907,17 @@ export function BookingDetailsModal({
                       <div className='border-t border-slate-800/80 pt-3'>
                         <div className='flex items-center justify-between mb-2'>
                           <span className='text-[11px] font-semibold text-slate-300'>
-                            Deposition / Förskottsbetalning
+                            {isEn ? "Deposit / Advance payment" : "Deposition / Förskottsbetalning"}
                           </span>
                           {editForm.depositPaidAt && (
                             <span className='text-[10px] font-semibold text-emerald-400 flex items-center gap-1'>
                               <CheckCircle2 className='w-3 h-3' />
-                              <span>Deposition betald</span>
+                              <span>{isEn ? "Deposit paid" : "Deposition betald"}</span>
                             </span>
                           )}
                         </div>
                         <div className='grid grid-cols-3 gap-2 text-xs'>
-                          <FormField label='Belopp (kr)' labelVariant="muted" labelSize="xs">
+                          <FormField label={isEn ? "Amount (SEK)" : "Belopp (kr)"} labelVariant="muted" labelSize="xs">
                             <input
                               type='number'
                               value={editForm.depositAmount ?? ""}
@@ -896,7 +931,7 @@ export function BookingDetailsModal({
                               className='w-full rounded-lg border border-slate-700 bg-slate-900 p-1.5 text-xs text-white focus:border-sky-500 focus:outline-none'
                             />
                           </FormField>
-                          <FormField label='Förfallodag' labelVariant="muted" labelSize="xs">
+                          <FormField label={isEn ? "Due date" : "Förfallodag"} labelVariant="muted" labelSize="xs">
                             <input
                               type='date'
                               value={editForm.depositDueDate || ""}
@@ -906,7 +941,7 @@ export function BookingDetailsModal({
                           </FormField>
                           <div>
                             <div className='flex items-center justify-between mb-0.5'>
-                              <label className='block text-[10px] text-slate-400'>Betald datum</label>
+                              <label className='block text-[10px] text-slate-400'>{isEn ? "Paid date" : "Betald datum"}</label>
                               <button
                                 type='button'
                                 onClick={() =>
@@ -917,7 +952,7 @@ export function BookingDetailsModal({
                                 }
                                 className='flex items-center gap-0.5 text-[10px] font-semibold text-sky-400 hover:text-sky-300 transition cursor-pointer px-1 rounded bg-sky-950/40 hover:bg-sky-900/60 border border-sky-800/40'>
                                 <Clock className='w-2.5 h-2.5' />
-                                <span>Nu</span>
+                                <span>{isEn ? "Now" : "Nu"}</span>
                               </button>
                             </div>
                             <input
@@ -933,16 +968,16 @@ export function BookingDetailsModal({
                       {/* Slutbetalning */}
                       <div className='border-t border-slate-800/80 pt-3'>
                         <div className='flex items-center justify-between mb-2'>
-                          <span className='text-[11px] font-semibold text-slate-300'>Slutbetalning</span>
+                          <span className='text-[11px] font-semibold text-slate-300'>{isEn ? "Final payment" : "Slutbetalning"}</span>
                           {editForm.finalPaymentPaidAt && (
                             <span className='text-[10px] font-semibold text-emerald-400 flex items-center gap-1'>
                               <CheckCircle2 className='w-3 h-3' />
-                              <span>Slutbetald</span>
+                              <span>{isEn ? "Paid in full" : "Slutbetald"}</span>
                             </span>
                           )}
                         </div>
                         <div className='grid grid-cols-3 gap-2 text-xs'>
-                          <FormField label='Belopp (kr)' labelVariant="muted" labelSize="xs">
+                          <FormField label={isEn ? "Amount (SEK)" : "Belopp (kr)"} labelVariant="muted" labelSize="xs">
                             <input
                               type='number'
                               value={
@@ -961,7 +996,7 @@ export function BookingDetailsModal({
                               className='w-full rounded-lg border border-slate-700 bg-slate-900 p-1.5 text-xs text-white focus:border-sky-500 focus:outline-none'
                             />
                           </FormField>
-                          <FormField label='Förfallodag' labelVariant="muted" labelSize="xs">
+                          <FormField label={isEn ? "Due date" : "Förfallodag"} labelVariant="muted" labelSize="xs">
                             <input
                               type='date'
                               value={editForm.finalPaymentDueDate || ""}
@@ -971,7 +1006,7 @@ export function BookingDetailsModal({
                           </FormField>
                           <div>
                             <div className='flex items-center justify-between mb-0.5'>
-                              <label className='block text-[10px] text-slate-400'>Betald datum</label>
+                              <label className='block text-[10px] text-slate-400'>{isEn ? "Paid date" : "Betald datum"}</label>
                               <button
                                 type='button'
                                 onClick={() =>
@@ -982,7 +1017,7 @@ export function BookingDetailsModal({
                                 }
                                 className='flex items-center gap-0.5 text-[10px] font-semibold text-sky-400 hover:text-sky-300 transition cursor-pointer px-1 rounded bg-sky-950/40 hover:bg-sky-900/60 border border-sky-800/40'>
                                 <Clock className='w-2.5 h-2.5' />
-                                <span>Nu</span>
+                                <span>{isEn ? "Now" : "Nu"}</span>
                               </button>
                             </div>
                             <input
@@ -1000,7 +1035,7 @@ export function BookingDetailsModal({
                         <div className='grid grid-cols-2 gap-2 text-xs'>
                           <div>
                             <div className='flex items-center justify-between mb-0.5'>
-                              <label className='block text-[10px] text-slate-400'>Kontrakt skickat</label>
+                              <label className='block text-[10px] text-slate-400'>{isEn ? "Contract sent" : "Kontrakt skickat"}</label>
                               <button
                                 type='button'
                                 onClick={() =>
@@ -1011,7 +1046,7 @@ export function BookingDetailsModal({
                                 }
                                 className='flex items-center gap-0.5 text-[10px] font-semibold text-sky-400 hover:text-sky-300 transition cursor-pointer px-1 rounded bg-sky-950/40 hover:bg-sky-900/60 border border-sky-800/40'>
                                 <Clock className='w-2.5 h-2.5' />
-                                <span>Nu</span>
+                                <span>{isEn ? "Now" : "Nu"}</span>
                               </button>
                             </div>
                             <input
@@ -1023,7 +1058,7 @@ export function BookingDetailsModal({
                           </div>
                           <div>
                             <div className='flex items-center justify-between mb-0.5'>
-                              <label className='block text-[10px] text-slate-400'>Kontrakt mottaget</label>
+                              <label className='block text-[10px] text-slate-400'>{isEn ? "Contract received" : "Kontrakt mottaget"}</label>
                               <button
                                 type='button'
                                 onClick={() =>
@@ -1034,7 +1069,7 @@ export function BookingDetailsModal({
                                 }
                                 className='flex items-center gap-0.5 text-[10px] font-semibold text-sky-400 hover:text-sky-300 transition cursor-pointer px-1 rounded bg-sky-950/40 hover:bg-sky-900/60 border border-sky-800/40'>
                                 <Clock className='w-2.5 h-2.5' />
-                                <span>Nu</span>
+                                <span>{isEn ? "Now" : "Nu"}</span>
                               </button>
                             </div>
                             <input
@@ -1052,12 +1087,14 @@ export function BookingDetailsModal({
                             type='button'
                             onClick={() =>
                               setContractNotice(
-                                "Kontraktsgenerering (PDF) integreras i nästa fas. Förhandsgranskning och BankID-signering kan kopplas här."
+                                isEn
+                                  ? "PDF contract generation will be integrated in a future phase, including preview and digital signing."
+                                  : "Kontraktsgenerering (PDF) integreras i nästa fas. Förhandsgranskning och BankID-signering kan kopplas här."
                               )
                             }
                             className='w-full flex items-center justify-center gap-2 rounded-xl border border-sky-600/60 bg-sky-950/40 hover:bg-sky-900/50 p-2 text-xs font-semibold text-sky-200 transition cursor-pointer'>
                             <FileText className='w-3.5 h-3.5' />
-                            <span>Skapa kontrakt (PDF)</span>
+                            <span>{isEn ? "Create contract (PDF)" : "Skapa kontrakt (PDF)"}</span>
                           </button>
                           {contractNotice && (
                             <div className='mt-2 p-2 rounded-lg bg-sky-950/80 border border-sky-800/60 text-[11px] text-sky-300 leading-tight'>
@@ -1074,73 +1111,73 @@ export function BookingDetailsModal({
                     {/* Hyresgäst Information */}
                     <div className='p-4 rounded-xl border border-slate-800 bg-slate-950/60 space-y-3'>
                       <span className='text-xs font-semibold text-slate-400 uppercase tracking-wider block'>
-                        Hyresgäst information
+                        {isEn ? "Guest Information" : "Hyresgäst information"}
                       </span>
 
                       <div className='space-y-2 text-xs'>
-                        <FormField label='Namn' labelVariant="muted" labelSize="sm">
+                        <FormField label={isEn ? "Name" : "Namn"} labelVariant="muted" labelSize="sm">
                           <input
                             type='text'
                             value={editForm.customerName || ""}
                             onChange={(e) => setEditForm({ ...editForm, customerName: e.target.value })}
-                            placeholder='För- och efternamn'
+                            placeholder={isEn ? "First and last name" : "För- och efternamn"}
                             className='w-full rounded-lg border border-slate-700 bg-slate-900 p-2 text-xs text-white focus:border-sky-500 focus:outline-none'
                           />
                         </FormField>
 
-                        <FormField label='Adress 1 (Gatuadress)' labelVariant="muted" labelSize="sm">
+                        <FormField label={isEn ? "Address 1 (Street)" : "Adress 1 (Gatuadress)"} labelVariant="muted" labelSize="sm">
                           <input
                             type='text'
                             value={editForm.addressLine1 || ""}
                             onChange={(e) => setEditForm({ ...editForm, addressLine1: e.target.value })}
-                            placeholder='Arenanders Promenad 37'
+                            placeholder={isEn ? "12 Main Street" : "Storgatan 12"}
                             className='w-full rounded-lg border border-slate-700 bg-slate-900 p-2 text-xs text-white focus:border-sky-500 focus:outline-none'
                           />
                         </FormField>
 
-                        <FormField label='Adress 2 (c/o, lgh)' labelVariant="muted" labelSize="sm">
+                        <FormField label={isEn ? "Address 2 (Apt, c/o)" : "Adress 2 (c/o, lgh)"} labelVariant="muted" labelSize="sm">
                           <input
                             type='text'
                             value={editForm.addressLine2 || ""}
                             onChange={(e) => setEditForm({ ...editForm, addressLine2: e.target.value })}
-                            placeholder='Lgh 1201'
+                            placeholder={isEn ? "Apt 1201" : "Lgh 1201"}
                             className='w-full rounded-lg border border-slate-700 bg-slate-900 p-2 text-xs text-white focus:border-sky-500 focus:outline-none'
                           />
                         </FormField>
 
                         <div className='grid grid-cols-2 gap-2'>
-                          <FormField label='Postnummer' labelVariant="muted" labelSize="sm">
+                          <FormField label={isEn ? "Postal code" : "Postnummer"} labelVariant="muted" labelSize="sm">
                             <input
                               type='text'
                               value={editForm.postalCode || ""}
                               onChange={(e) => setEditForm({ ...editForm, postalCode: e.target.value })}
-                              placeholder='191 37'
+                              placeholder='123 45'
                               className='w-full rounded-lg border border-slate-700 bg-slate-900 p-2 text-xs text-white focus:border-sky-500 focus:outline-none'
                             />
                           </FormField>
-                          <FormField label='Ort' labelVariant="muted" labelSize="sm">
+                          <FormField label={isEn ? "City" : "Ort"} labelVariant="muted" labelSize="sm">
                             <input
                               type='text'
                               value={editForm.city || ""}
                               onChange={(e) => setEditForm({ ...editForm, city: e.target.value })}
-                              placeholder='Sollentuna'
+                              placeholder='Stockholm'
                               className='w-full rounded-lg border border-slate-700 bg-slate-900 p-2 text-xs text-white focus:border-sky-500 focus:outline-none'
                             />
                           </FormField>
                         </div>
 
-                        <FormField label='Land' labelVariant="muted" labelSize="sm">
+                        <FormField label={isEn ? "Country" : "Land"} labelVariant="muted" labelSize="sm">
                           <input
                             type='text'
                             value={editForm.country || ""}
                             onChange={(e) => setEditForm({ ...editForm, country: e.target.value })}
-                            placeholder='Sverige'
+                            placeholder={isEn ? "Sweden" : "Sverige"}
                             className='w-full rounded-lg border border-slate-700 bg-slate-900 p-2 text-xs text-white focus:border-sky-500 focus:outline-none'
                           />
                         </FormField>
 
                         <div className='grid grid-cols-2 gap-2'>
-                          <FormField label='Fast telefon' labelVariant="muted" labelSize="sm">
+                          <FormField label={isEn ? "Landline" : "Fast telefon"} labelVariant="muted" labelSize="sm">
                             <input
                               type='tel'
                               value={editForm.customerPhone || ""}
@@ -1150,7 +1187,7 @@ export function BookingDetailsModal({
                             />
                           </FormField>
 
-                          <FormField label='Mobiltelefon' labelVariant="muted" labelSize="sm">
+                          <FormField label={isEn ? "Mobile" : "Mobiltelefon"} labelVariant="muted" labelSize="sm">
                             <input
                               type='tel'
                               value={editForm.customerMobile || ""}
@@ -1161,12 +1198,12 @@ export function BookingDetailsModal({
                           </FormField>
                         </div>
 
-                        <FormField label='E-postadress' labelVariant="muted" labelSize="sm">
+                        <FormField label={isEn ? "Email" : "E-postadress"} labelVariant="muted" labelSize="sm">
                           <input
                             type='email'
                             value={editForm.customerEmail || ""}
                             onChange={(e) => setEditForm({ ...editForm, customerEmail: e.target.value })}
-                            placeholder='namn@example.com'
+                            placeholder={isEn ? "name@example.com" : "namn@example.com"}
                             className='w-full rounded-lg border border-slate-700 bg-slate-900 p-2 text-xs text-white focus:border-sky-500 focus:outline-none'
                           />
                         </FormField>
@@ -1176,10 +1213,10 @@ export function BookingDetailsModal({
                     {/* Sällskap */}
                     <div className='p-4 rounded-xl border border-slate-800 bg-slate-950/60 space-y-2'>
                       <span className='text-xs font-semibold text-slate-400 uppercase tracking-wider block'>
-                        Sällskapets sammansättning
+                        {isEn ? "Party Composition" : "Sällskapets sammansättning"}
                       </span>
                       <div className='grid grid-cols-3 gap-2 text-xs'>
-                        <FormField label='Antal vuxna' labelVariant="muted" labelSize="xs">
+                        <FormField label={isEn ? "Adults" : "Antal vuxna"} labelVariant="muted" labelSize="xs">
                           <input
                             type='number'
                             min={1}
@@ -1188,7 +1225,7 @@ export function BookingDetailsModal({
                             className='w-full rounded-lg border border-slate-700 bg-slate-900 p-1.5 text-xs text-white focus:border-sky-500 focus:outline-none'
                           />
                         </FormField>
-                        <FormField label='Antal barn' labelVariant="muted" labelSize="xs">
+                        <FormField label={isEn ? "Children" : "Antal barn"} labelVariant="muted" labelSize="xs">
                           <input
                             type='number'
                             min={0}
@@ -1197,7 +1234,7 @@ export function BookingDetailsModal({
                             className='w-full rounded-lg border border-slate-700 bg-slate-900 p-1.5 text-xs text-white focus:border-sky-500 focus:outline-none'
                           />
                         </FormField>
-                        <FormField label='Husdjur' labelVariant="muted" labelSize="xs">
+                        <FormField label={isEn ? "Pets" : "Husdjur"} labelVariant="muted" labelSize="xs">
                           <input
                             type='number'
                             min={0}
@@ -1213,13 +1250,13 @@ export function BookingDetailsModal({
                     <div className='p-4 rounded-xl border border-slate-800 bg-slate-950/60 space-y-2'>
                       <label className='text-xs font-semibold text-slate-300 uppercase tracking-wider flex items-center gap-1.5'>
                         <FileText className='w-3.5 h-3.5 text-slate-400' />
-                        <span>Gästens meddelande / förfrågan</span>
+                        <span>{isEn ? "Guest message / inquiry" : "Gästens meddelande / förfrågan"}</span>
                       </label>
                       <textarea
                         rows={3}
                         value={editForm.customerNotes || ""}
                         onChange={(e) => setEditForm({ ...editForm, customerNotes: e.target.value })}
-                        placeholder='Gästens ursprungliga meddelande...'
+                        placeholder={isEn ? "Original message from the guest..." : "Gästens ursprungliga meddelande..."}
                         className='w-full rounded-lg border border-slate-700 bg-slate-900 p-2 text-xs text-white focus:border-sky-500 focus:outline-none resize-none'
                       />
                     </div>
@@ -1228,13 +1265,13 @@ export function BookingDetailsModal({
                     <div className='p-4 rounded-xl border border-slate-800 bg-slate-950/60 space-y-2'>
                       <label className='text-xs font-semibold text-slate-300 uppercase tracking-wider flex items-center gap-1.5'>
                         <FileText className='w-3.5 h-3.5 text-sky-400' />
-                        <span>Interna administratörsanteckningar</span>
+                        <span>{isEn ? "Internal administrator notes" : "Interna administratörsanteckningar"}</span>
                       </label>
                       <textarea
                         rows={3}
                         value={editForm.adminNotes || ""}
                         onChange={(e) => setEditForm({ ...editForm, adminNotes: e.target.value })}
-                        placeholder='Noteringar om nycklar, städning, speciella önskemål...'
+                        placeholder={isEn ? "Notes on keys, cleaning, special requests..." : "Noteringar om nycklar, städning, speciella önskemål..."}
                         className='w-full rounded-lg border border-slate-700 bg-slate-900 p-2 text-xs text-white focus:border-sky-500 focus:outline-none resize-none'
                       />
                     </div>
@@ -1250,7 +1287,7 @@ export function BookingDetailsModal({
               type='button'
               onClick={onClose}
               className='rounded-xl border border-slate-700 px-4 py-2 text-xs font-semibold text-slate-300 hover:bg-slate-800 transition cursor-pointer'>
-              Stäng
+              {isEn ? "Close" : "Stäng"}
             </button>
 
             {/* In View Mode: If not imported, show Redigera button */}
@@ -1260,7 +1297,7 @@ export function BookingDetailsModal({
                 onClick={() => setMode("edit")}
                 className='flex items-center gap-1.5 rounded-xl bg-sky-600 hover:bg-sky-500 px-4 py-2 text-xs font-semibold text-white shadow-lg shadow-sky-600/20 transition cursor-pointer'>
                 <Edit3 className='w-3.5 h-3.5' />
-                <span>Redigera bokning</span>
+                <span>{isEn ? "Edit booking" : "Redigera bokning"}</span>
               </button>
             )}
 
@@ -1273,7 +1310,7 @@ export function BookingDetailsModal({
                   size='sm'
                   onClick={() => setMode("view")}
                 >
-                  Avbryt
+                  {isEn ? "Cancel" : "Avbryt"}
                 </Button>
 
                 <Button
@@ -1284,7 +1321,7 @@ export function BookingDetailsModal({
                   loading={isSaving}
                 >
                   <Save className='w-3.5 h-3.5' />
-                  <span>Spara</span>
+                  <span>{isEn ? "Save" : "Spara"}</span>
                 </Button>
 
                 <Button
@@ -1294,7 +1331,7 @@ export function BookingDetailsModal({
                   onClick={() => handleSave(true)}
                   loading={isSaving}
                 >
-                  <span>Spara & Stäng</span>
+                  <span>{isEn ? "Save & Close" : "Spara & Stäng"}</span>
                 </Button>
               </div>
             )}

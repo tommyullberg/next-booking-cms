@@ -7,6 +7,7 @@ import {
   CMSQueryProvider,
   CMSPageData,
   CMSNavigationSection,
+  resolveLocalizedPageTitle,
 } from "@next-booking/cms-core";
 import { ThemeToggle } from "./theme-toggle";
 import { SiteHeader } from "./site-header";
@@ -73,7 +74,8 @@ export function LullyhillSiteLayout({
           {/* Extracted Footer */}
           <SiteFooter
             brandName="Villa Lullyhill"
-            pageTitle={page.page_title}
+            pageTitle={resolveLocalizedPageTitle(page)}
+            homeHref={rootSection?.start_page_url || "/"}
           />
 
           {/* Floating Inline Editor Toolbar */}

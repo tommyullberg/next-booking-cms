@@ -16,6 +16,11 @@ import {
   Search,
 } from "lucide-react";
 import { IconButton } from "@cms/components/ui";
+import {
+  usePublicMessages,
+  usePublicTranslations,
+} from "@cms/i18n/public/provider";
+import { useEditorStore } from "@cms/state/editor-store";
 
 export interface UnitCalendarViewProps {
   objectId: string;
@@ -34,7 +39,7 @@ export interface UnitCalendarViewProps {
  */
 export function UnitCalendarView({
   objectId,
-  objectName = "Boende",
+  objectName,
   basePrice,
   className = "",
   searchUrl,
@@ -42,6 +47,11 @@ export function UnitCalendarView({
 }: UnitCalendarViewProps) {
   const { data: session } = useSession();
   const isAdmin = Boolean(session?.user);
+  const adminLanguage = useEditorStore((state) => state.adminLanguage);
+  const t = usePublicTranslations("calendar");
+  const tUnit = usePublicTranslations("bookingUnit");
+  const dateMessages = usePublicMessages().dates;
+  const resolvedObjectName = objectName || tUnit("accommodationFallback");
   const [selectedAdminBooking, setSelectedAdminBooking] = useState<BookingItem | null>(null);
 
   const [currentDate, setCurrentDate] = useState(new Date());
@@ -58,20 +68,8 @@ export function UnitCalendarView({
   const year = currentDate.getFullYear();
   const month = currentDate.getMonth();
 
-  const monthNames = [
-    "Januari",
-    "Februari",
-    "Mars",
-    "April",
-    "Maj",
-    "Juni",
-    "Juli",
-    "Augusti",
-    "September",
-    "Oktober",
-    "November",
-    "December",
-  ];
+  const monthNames = dateMessages.months;
+  const weekdayNames = dateMessages.weekdaysShort;
 
   const handlePrevMonth = () => {
     setCurrentDate(new Date(year, month - 1, 1));
@@ -243,13 +241,13 @@ export function UnitCalendarView({
           </div>
           <div>
             <h3 className='font-bold text-lg text-neutral-900 dark:text-white flex items-center gap-2'>
-              <span>Tillgänglighetskalender</span>
+              <span>{t("viewTitle")}</span>
               <span className='text-xs font-normal px-2 py-0.5 rounded-full bg-slate-800 text-slate-400 border border-slate-700'>
-                Visning
+                {t("viewBadge")}
               </span>
             </h3>
             <p className='text-xs text-neutral-500 dark:text-slate-400'>
-              Aktuell tillgänglighet och bokningsläge för {objectName}.
+              {t("viewSubtitle", { name: resolvedObjectName })}
             </p>
           </div>
         </div>
@@ -260,7 +258,7 @@ export function UnitCalendarView({
             size='sm'
             variant='outline'
             onClick={handlePrevMonth}
-            aria-label='Föregående månad'
+            aria-label={t("previousMonth")}
             className='border-neutral-200 dark:border-slate-800 hover:bg-neutral-100 dark:hover:bg-slate-800 text-neutral-600 dark:text-slate-400'
           >
             <ChevronLeft className='w-4 h-4' />
@@ -273,7 +271,7 @@ export function UnitCalendarView({
             size='sm'
             variant='outline'
             onClick={handleNextMonth}
-            aria-label='Nästa månad'
+            aria-label={t("nextMonth")}
             className='border-neutral-200 dark:border-slate-800 hover:bg-neutral-100 dark:hover:bg-slate-800 text-neutral-600 dark:text-slate-400'
           >
             <ChevronRight className='w-4 h-4' />
@@ -287,21 +285,17 @@ export function UnitCalendarView({
           <div className='absolute inset-0 z-30 flex flex-col items-center justify-center bg-slate-950/40 backdrop-blur-[2.5px] rounded-2xl transition-all duration-300'>
             <div className='flex items-center gap-2 px-4 py-2 rounded-xl bg-slate-900/90 border border-slate-700/80 shadow-2xl text-xs font-medium text-slate-200'>
               <Loader2 className='w-4 h-4 animate-spin text-sky-400' />
-              <span>Uppdaterar kalenderdata...</span>
+              <span>{t("loadingView")}</span>
             </div>
           </div>
         )}
 
-        {/* Days of Week Header with V Column */}
+        {/* Days of Week Header with Week Column */}
         <div className='grid grid-cols-[36px_repeat(7,1fr)] gap-1 mb-2 text-center text-xs font-semibold text-neutral-400 dark:text-slate-500'>
-          <div className='text-amber-400/80 font-mono'>V</div>
-          <div>Mån</div>
-          <div>Tis</div>
-          <div>Ons</div>
-          <div>Tor</div>
-          <div>Fre</div>
-          <div>Lör</div>
-          <div>Sön</div>
+          <div className='text-amber-400/80 font-mono'>{t("weekHeader")}</div>
+          {weekdayNames.map((wd) => (
+            <div key={wd}>{wd}</div>
+          ))}
         </div>
 
         {/* Calendar Rows by Week */}
@@ -371,7 +365,7 @@ export function UnitCalendarView({
                       {/* Inactive season note */}
                       {isCurrentMonth && isInactive && (
                         <span className='relative z-10 text-[9px] text-slate-600 font-mono'>
-                          Stängt
+                          {t("closedLabel")}
                         </span>
                       )}
 
@@ -395,27 +389,30 @@ export function UnitCalendarView({
         <div className='flex flex-wrap items-center gap-4 text-xs text-neutral-600 dark:text-slate-400'>
           <div className='flex items-center gap-1.5'>
             <div className='w-3 h-3 rounded bg-sky-600/70 border border-sky-500' />
-            <span>Bokat / Upptaget</span>
+            <span>{t("legendBooked")}</span>
           </div>
           <div className='flex items-center gap-1.5'>
             <div className='w-3 h-3 rounded bg-slate-900 border border-slate-700' />
-            <span>Ledigt</span>
+            <span>{t("legendAvailable")}</span>
           </div>
           <div className='flex items-center gap-1.5'>
             <div className='w-3 h-3 rounded bg-slate-950 border border-slate-900' />
-            <span>Ej uthyrning</span>
+            <span>{t("legendUnavailable")}</span>
           </div>
         </div>
 
         <p className='text-[11px] text-neutral-500 dark:text-slate-400 leading-normal'>
-          Incheckning sker kl {checkInTime} och utcheckning kl {checkOutTime}. Bytesdagar visas som delade dagar där ett sällskap avreser på förmiddagen och nästa anländer på eftermiddagen.
+          {t("turnoverNoteView", {
+            checkIn: checkInTime,
+            checkOut: checkOutTime,
+          })}
         </p>
 
         {/* CTA to Search / Booking Flow (hidden if no searchUrl or onSearchClick is provided) */}
         {(onSearchClick || searchUrl) ? (
           <div className='pt-2 flex flex-col sm:flex-row sm:items-center justify-between gap-3'>
             <div className='text-xs text-slate-400'>
-              Vill du boka en ledig period för {objectName}?
+              {t("ctaPrompt", { name: resolvedObjectName })}
             </div>
             {onSearchClick ? (
               <button
@@ -424,7 +421,7 @@ export function UnitCalendarView({
                 className='inline-flex items-center justify-center gap-2 px-4 py-2 rounded-xl bg-sky-600 hover:bg-sky-500 text-white text-xs font-semibold shadow-md shadow-sky-600/20 transition cursor-pointer'
               >
                 <Search className='w-3.5 h-3.5' />
-                <span>Sök lediga datum & boka</span>
+                <span>{t("ctaButton")}</span>
                 <ArrowRight className='w-3.5 h-3.5' />
               </button>
             ) : searchUrl ? (
@@ -433,7 +430,7 @@ export function UnitCalendarView({
                 className='inline-flex items-center justify-center gap-2 px-4 py-2 rounded-xl bg-sky-600 hover:bg-sky-500 text-white text-xs font-semibold shadow-md shadow-sky-600/20 transition'
               >
                 <Search className='w-3.5 h-3.5' />
-                <span>Sök lediga datum & boka</span>
+                <span>{t("ctaButton")}</span>
                 <ArrowRight className='w-3.5 h-3.5' />
               </a>
             ) : null}
@@ -447,6 +444,7 @@ export function UnitCalendarView({
           booking={selectedAdminBooking}
           isOpen={Boolean(selectedAdminBooking)}
           onClose={() => setSelectedAdminBooking(null)}
+          locale={adminLanguage}
         />
       )}
     </div>

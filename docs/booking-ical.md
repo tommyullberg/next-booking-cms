@@ -39,7 +39,7 @@ Each variant accepts customizable sizing (`sm`, `md`, `lg`), custom label text, 
 
 ## iCal Synchronization (RFC 5545)
 
-To prevent double bookings across diverse platforms, the CMS provides bidirectional iCal feed handling adhering to RFC 5545 specifications.
+To reduce the risk of double bookings across platforms, the CMS supports RFC 5545 iCal feed export (`.ics`) and scheduled external iCal import. Note that standard hosts on platforms such as Booking.com only have access to one-way iCal feeds (full API connectivity is restricted to large enterprise partners), so Booking.com integration relies on importing its external iCal feed.
 
 ### 1. iCal Export (Feed Generation)
 
@@ -56,7 +56,7 @@ Each confirmed reservation is exported as a `VEVENT` with:
 - `SUMMARY`: Reservation status
 - `STATUS`: CONFIRMED
 
-This URL can be imported directly into external OTA calendars (Airbnb, Booking.com, VRBO, Google Calendar, Apple Calendar).
+This URL can be imported into external calendars and channels that support subscribing to remote iCal feeds (such as Airbnb, VRBO, Google Calendar, and Apple Calendar).
 
 ### 2. iCal Import and Parsing
 

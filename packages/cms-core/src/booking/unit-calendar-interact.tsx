@@ -42,6 +42,13 @@ import {
   FormField,
   IconButton,
 } from "@cms/components/ui";
+import {
+  usePublicLocale,
+  usePublicMessages,
+  usePublicTranslations,
+} from "@cms/i18n/public/provider";
+import { getPublicIntlTag } from "@cms/i18n/public/get-public-messages";
+import { useEditorStore } from "@cms/state/editor-store";
 
 export interface UnitCalendarInteractProps {
   objectId: string;
@@ -52,12 +59,20 @@ export interface UnitCalendarInteractProps {
 
 export function UnitCalendarInteract({
   objectId,
-  objectName = "Boende",
+  objectName,
   basePrice = 2500,
   className = "",
 }: UnitCalendarInteractProps) {
   const { data: session } = useSession();
   const isAdmin = Boolean(session?.user);
+  const adminLanguage = useEditorStore((state) => state.adminLanguage);
+  const isSvAdmin = adminLanguage === "sv";
+  const publicLocale = usePublicLocale();
+  const intlTag = getPublicIntlTag(publicLocale);
+  const t = usePublicTranslations("calendar");
+  const tUnit = usePublicTranslations("bookingUnit");
+  const dateMessages = usePublicMessages().dates;
+  const resolvedObjectName = objectName || tUnit("accommodationFallback");
   const queryClient = useQueryClient();
   const [selectedAdminBooking, setSelectedAdminBooking] = useState<BookingItem | null>(null);
 
@@ -83,7 +98,7 @@ export function UnitCalendarInteract({
   const [addressLine2, setAddressLine2] = useState("");
   const [postalCode, setPostalCode] = useState("");
   const [city, setCity] = useState("");
-  const [country, setCountry] = useState("Sverige");
+  const [country, setCountry] = useState("");
   const [adultsCount, setAdultsCount] = useState(2);
   const [childrenCount, setChildrenCount] = useState(0);
   const [petsCount, setPetsCount] = useState(0);
@@ -103,20 +118,8 @@ export function UnitCalendarInteract({
   const year = currentDate.getFullYear();
   const month = currentDate.getMonth();
 
-  const monthNames = [
-    "Januari",
-    "Februari",
-    "Mars",
-    "April",
-    "Maj",
-    "Juni",
-    "Juli",
-    "Augusti",
-    "September",
-    "Oktober",
-    "November",
-    "December",
-  ];
+  const monthNames = dateMessages.months;
+  const weekdayNames = dateMessages.weekdaysShort;
 
   const handlePrevMonth = () => {
     setCurrentDate(new Date(year, month - 1, 1));
@@ -440,7 +443,7 @@ export function UnitCalendarInteract({
         addressLine2: addressLine2 || undefined,
         postalCode: postalCode || undefined,
         city: city || undefined,
-        country: country || "Sverige",
+        country: country || undefined,
         guestsCount: totalGuests,
         adultsCount,
         childrenCount,
@@ -456,7 +459,7 @@ export function UnitCalendarInteract({
         setEndDate(null);
       }, 3000);
     } catch (err: any) {
-      setBookingError(err.message || "Bokningsförfrågan misslyckades.");
+      setBookingError(err.message || t("requestFailed"));
     }
   };
 
@@ -467,10 +470,10 @@ export function UnitCalendarInteract({
         <div>
           <h3 className='text-lg font-bold tracking-tight text-neutral-900 dark:text-white flex items-center gap-2'>
             <CalendarIcon className='w-5 h-5 text-sky-600 dark:text-sky-400' />
-            <span>Tillgänglighet & Bokningskalender</span>
+            <span>{t("interactTitle")}</span>
           </h3>
           <p className='text-xs text-neutral-600 dark:text-slate-400 mt-0.5'>
-            Välj in- och utcheckningsdatum för {objectName}.
+            {t("interactSubtitle", { name: resolvedObjectName })}
           </p>
         </div>
 
@@ -480,7 +483,7 @@ export function UnitCalendarInteract({
             size='sm'
             variant='outline'
             onClick={handlePrevMonth}
-            aria-label='Föregående månad'
+            aria-label={t("previousMonth")}
             className='rounded-xl border-neutral-300 bg-white hover:bg-neutral-200/70 dark:border-slate-800 dark:bg-transparent dark:hover:bg-slate-800 text-neutral-800 dark:text-slate-300 shadow-xs'
           >
             <ChevronLeft className='w-4 h-4' />
@@ -493,7 +496,7 @@ export function UnitCalendarInteract({
             size='sm'
             variant='outline'
             onClick={handleNextMonth}
-            aria-label='Nästa månad'
+            aria-label={t("nextMonth")}
             className='rounded-xl border-neutral-300 bg-white hover:bg-neutral-200/70 dark:border-slate-800 dark:bg-transparent dark:hover:bg-slate-800 text-neutral-800 dark:text-slate-300 shadow-xs'
           >
             <ChevronRight className='w-4 h-4' />
@@ -505,14 +508,10 @@ export function UnitCalendarInteract({
       <div className='relative'>
         {/* Weekday headers with week number column */}
         <div className='grid grid-cols-[38px_repeat(7,1fr)] gap-x-0 text-center text-[11px] font-bold text-neutral-600 dark:text-slate-400 mb-2 px-1'>
-        <span className='font-mono text-amber-500/80'>V</span>
-        <span>Mån</span>
-        <span>Tis</span>
-        <span>Ons</span>
-        <span>Tor</span>
-        <span>Fre</span>
-        <span>Lör</span>
-        <span>Sön</span>
+        <span className='font-mono text-amber-500/80'>{t("weekHeader")}</span>
+        {weekdayNames.map((wd) => (
+          <span key={wd}>{wd}</span>
+        ))}
       </div>
 
       {/* Days grid - Week by Week continuous span rows */}
@@ -780,12 +779,12 @@ export function UnitCalendarInteract({
         <div className='grid grid-cols-2 sm:grid-cols-5 gap-3 text-[11px] text-neutral-700 dark:text-slate-400 font-medium'>
           <div className='flex items-center gap-2'>
             <span className='w-5 h-4 rounded-md bg-sky-500 border border-sky-400 shadow-xs inline-block shrink-0' />
-            <span>Vald period</span>
+            <span>{t("legendSelected")}</span>
           </div>
 
           <div className='flex items-center gap-2'>
             <span className='w-5 h-4 rounded-md bg-blue-600/40 dark:bg-blue-600/45 border border-blue-500/50 inline-block shrink-0' />
-            <span>Bokat / Upptaget</span>
+            <span>{t("legendBooked")}</span>
           </div>
 
           <div className='flex items-center gap-2'>
@@ -794,40 +793,45 @@ export function UnitCalendarInteract({
               <span className='w-[2px] h-full bg-white dark:bg-slate-950' />
               <span className='flex-1 h-full bg-neutral-200 dark:bg-slate-900' />
             </span>
-            <span>Bytesdag (halvdag)</span>
+            <span>{t("legendTurnover")}</span>
           </div>
 
           <div className='flex items-center gap-2'>
             <span className='w-5 h-4 rounded-md bg-neutral-300/50 dark:bg-slate-950/75 border border-neutral-400/50 dark:border-slate-800 inline-block shrink-0' />
-            <span>Ej uthyrning</span>
+            <span>{t("legendUnavailable")}</span>
           </div>
 
           <div className='flex items-center gap-2'>
             <span className='w-5 h-4 rounded-md bg-neutral-200/90 dark:bg-slate-800/60 border border-neutral-400 dark:border-slate-700 inline-block shrink-0' />
-            <span>Ledigt för bokning</span>
+            <span>{t("legendAvailableBooking")}</span>
           </div>
         </div>
 
         {isAdmin && (
           <div className='pt-2 flex flex-wrap items-center gap-2 text-[10px] text-slate-400 border-t border-neutral-300/60 dark:border-slate-800/60'>
-            <span className='font-semibold text-slate-300'>Administratörsstatus:</span>
+            <span className='font-semibold text-slate-300'>
+              {isSvAdmin ? "Administratörsstatus:" : "Administrator status:"}
+            </span>
             <span className='inline-flex items-center gap-1 px-1.5 py-0.5 rounded bg-blue-500/15 text-blue-300 border border-blue-500/30 font-medium'>
-              ● Direkt
+              ● {isSvAdmin ? "Direkt" : "Direct"}
             </span>
             <span className='inline-flex items-center gap-1 px-1.5 py-0.5 rounded bg-indigo-500/15 text-indigo-300 border border-indigo-500/30 font-medium'>
               ● iCal / Booking.com
             </span>
             <span className='inline-flex items-center gap-1 px-1.5 py-0.5 rounded bg-rose-500/15 text-rose-300 border border-rose-500/30 font-medium'>
-              ✕ Spärrad / Underhåll
+              ✕ {isSvAdmin ? "Spärrad / Underhåll" : "Blocked / Maintenance"}
             </span>
             <span className='inline-flex items-center gap-1 px-1.5 py-0.5 rounded bg-amber-500/15 text-amber-300 border border-amber-500/30 font-medium'>
-              ● Förfrågan
+              ● {isSvAdmin ? "Förfrågan" : "Inquiry"}
             </span>
           </div>
         )}
 
         <p className='text-[11px] text-neutral-600 dark:text-slate-400 leading-normal'>
-          Incheckning sker kl {checkInTime} och utcheckning kl {checkOutTime}. Bytesdagar visas som delade dagar där båda sällskapen kan anlända och avresa samma dag. Perioder utanför aktiv prissäsong samt spärrade datum visas som Ej uthyrning och går ej att boka.
+          {t("turnoverNoteInteract", {
+            checkIn: checkInTime,
+            checkOut: checkOutTime,
+          })}
         </p>
       </div>
 
@@ -837,17 +841,17 @@ export function UnitCalendarInteract({
           {startDate ? (
             <div className='flex items-center gap-2'>
               <span className='font-semibold text-neutral-900 dark:text-white'>
-                {endDate ? "Valt:" : "Preliminärt val:"} {startDate} → {effectiveEnd || "(Välj utcheckning)"}{" "}
-                {nights > 0 ? `(${nights} nätter)` : ""}
+                {endDate ? t("selectionSelected") : t("selectionTentative")} {startDate} → {effectiveEnd || t("selectCheckoutPlaceholder")}{" "}
+                {nights > 0 ? t("nightsCount", { nights }) : ""}
               </span>
               {nights > 0 && (
                 <span className='text-sky-700 dark:text-sky-400 font-bold'>
-                  Ca {estimatedPrice.toLocaleString("sv-SE")} SEK
+                  {t("approxPrice", { price: estimatedPrice.toLocaleString(intlTag) })}
                 </span>
               )}
             </div>
           ) : (
-            <span className='text-neutral-600 dark:text-slate-500'>Klicka på kalendern för att välja datum.</span>
+            <span className='text-neutral-600 dark:text-slate-500'>{t("clickToSelect")}</span>
           )}
         </div>
 
@@ -856,7 +860,7 @@ export function UnitCalendarInteract({
             type='button'
             onClick={() => setIsFormOpen(true)}
             className='rounded-xl bg-sky-600 px-5 py-2.5 text-xs font-semibold text-white shadow-lg shadow-sky-600/20 hover:bg-sky-500 transition cursor-pointer'>
-            Boka dessa datum
+            {t("bookSelectedDates")}
           </button>
         )}
       </div>
@@ -867,7 +871,7 @@ export function UnitCalendarInteract({
           <div className='flex items-center gap-2.5 px-4 py-2.5 rounded-2xl bg-white/95 dark:bg-slate-950/95 border border-neutral-300 dark:border-slate-800 shadow-xl shadow-black/10'>
             <Loader2 className='w-4 h-4 text-sky-600 dark:text-sky-400 animate-spin' />
             <span className='text-xs font-semibold text-neutral-800 dark:text-slate-200'>
-              Laddar kalender...
+              {t("loadingInteract")}
             </span>
           </div>
         </div>
@@ -889,11 +893,11 @@ export function UnitCalendarInteract({
             <div className='flex items-center justify-between gap-2 border-b border-slate-800 pb-1.5'>
               <span className='font-bold text-slate-100 truncate flex items-center gap-1.5'>
                 <User className='w-3.5 h-3.5 text-sky-400 shrink-0' />
-                {tooltipData.booking.customerName || "Bokning"}
+                {tooltipData.booking.customerName || (isSvAdmin ? "Bokning" : "Booking")}
               </span>
               {isBlockedBooking(tooltipData.booking) ? (
                 <span className='inline-flex items-center gap-1 text-[10px] bg-purple-500/20 text-purple-300 px-1.5 py-0.5 rounded-md font-semibold border border-purple-400/30 shrink-0'>
-                  Blockad
+                  {isSvAdmin ? "Blockad" : "Blocked"}
                 </span>
               ) : isImportedBooking(tooltipData.booking) ? (
                 <span className='inline-flex items-center gap-1 text-[10px] bg-amber-500/20 text-amber-300 px-1.5 py-0.5 rounded-md font-semibold border border-amber-400/30 shrink-0'>
@@ -901,7 +905,7 @@ export function UnitCalendarInteract({
                 </span>
               ) : (
                 <span className='inline-flex items-center gap-1 text-[10px] bg-sky-500/20 text-sky-300 px-1.5 py-0.5 rounded-md font-semibold border border-sky-400/30 shrink-0'>
-                  Direkt
+                  {isSvAdmin ? "Direkt" : "Direct"}
                 </span>
               )}
             </div>
@@ -910,12 +914,13 @@ export function UnitCalendarInteract({
               <CalendarIcon className='w-3 h-3 text-slate-400 shrink-0' />
               <span>
                 {tooltipData.booking.startDate} → {tooltipData.booking.endDate} (
-                {calculateNights(tooltipData.booking.startDate, tooltipData.booking.endDate)} nätter)
+                {calculateNights(tooltipData.booking.startDate, tooltipData.booking.endDate)}{" "}
+                {isSvAdmin ? "nätter" : "nights"})
               </span>
             </div>
 
             <div className='pt-1 border-t border-slate-800/80 text-[10px] text-sky-400 font-medium flex items-center justify-between'>
-              <span>Klicka för att administrera</span>
+              <span>{isSvAdmin ? "Klicka för att administrera" : "Click to manage"}</span>
               <span>→</span>
             </div>
           </div>
@@ -931,17 +936,21 @@ export function UnitCalendarInteract({
         >
           <div className='flex items-start justify-between border-b border-slate-200 dark:border-slate-800 pb-4 mb-4'>
             <div>
-              <DialogTitle className='text-lg font-bold'>Slutför bokningsförfrågan</DialogTitle>
+              <DialogTitle className='text-lg font-bold'>{t("modalTitle")}</DialogTitle>
               <DialogDescription className='text-xs text-slate-500 dark:text-slate-400 mt-0.5'>
-                {objectName}: <span className='font-semibold text-slate-900 dark:text-white'>{startDate}</span> till{" "}
-                <span className='font-semibold text-slate-900 dark:text-white'>{endDate}</span> ({nights} nätter)
+                {t("modalDescRange", {
+                  name: resolvedObjectName,
+                  start: startDate || "",
+                  end: endDate || "",
+                  nights,
+                })}
               </DialogDescription>
             </div>
                 <button
                   type='button'
                   onClick={() => setIsFormOpen(false)}
                   className='rounded-xl p-1.5 text-slate-400 hover:text-slate-600 dark:hover:text-white hover:bg-slate-100 dark:hover:bg-slate-800 transition'>
-                  <span className='sr-only'>Stäng</span>
+                  <span className='sr-only'>{t("close")}</span>
                   ✕
                 </button>
               </div>
@@ -949,9 +958,9 @@ export function UnitCalendarInteract({
               {bookingSuccess ? (
                 <div className='flex flex-col items-center justify-center p-8 text-center text-emerald-600 dark:text-emerald-400 space-y-3'>
                   <CheckCircle2 className='w-14 h-14' />
-                  <h4 className='font-bold text-base'>Tack för din bokningsförfrågan!</h4>
+                  <h4 className='font-bold text-base'>{t("successTitle")}</h4>
                   <p className='text-xs text-slate-500 max-w-md'>
-                    En bekräftelsekopia har skickats till din e-post. Hyresvärden granskar uppgifterna och återkommer med avtal och instruktioner.
+                    {t("successDesc")}
                   </p>
                 </div>
               ) : (
@@ -964,16 +973,16 @@ export function UnitCalendarInteract({
 
                   {/* Informational Disclaimer regarding Booking.com sync */}
                   <Alert variant="info">
-                    <AlertTitle>Manuell avstämning mot externa bokningskanaler</AlertTitle>
+                    <AlertTitle>{t("externalSyncTitle")}</AlertTitle>
                     <AlertDescription className="text-[0.6875rem] leading-relaxed text-sky-800/90 dark:text-sky-300/80">
-                      Boendet hyrs även ut via externa kanaler såsom Booking.com. Alla bokningar granskas och bekräftas manuellt av hyresvärden innan bindande avtal och betalningsinstruktioner utfärdas, för att säkerställa att inga dubbelbokningar sker.
+                      {t("externalSyncDesc")}
                     </AlertDescription>
                   </Alert>
 
                   {/* Booking Flow Choice: Preliminary Reservation vs General Inquiry */}
                   <div className='space-y-2'>
                     <label className='block text-xs font-semibold uppercase tracking-wider text-slate-500 dark:text-slate-400'>
-                      Typ av bokning
+                      {t("bookingTypeLabel")}
                     </label>
                     <div className='grid grid-cols-1 sm:grid-cols-2 gap-3'>
                       <label
@@ -985,7 +994,7 @@ export function UnitCalendarInteract({
                         <div className='flex items-center justify-between mb-1'>
                           <span className='font-semibold text-xs text-slate-900 dark:text-white flex items-center gap-1.5'>
                             <Clock className='w-3.5 h-3.5 text-sky-600 dark:text-sky-400' />
-                            Preliminär reservation
+                            {t("preliminaryTitle")}
                           </span>
                           <input
                             type='radio'
@@ -996,7 +1005,7 @@ export function UnitCalendarInteract({
                           />
                         </div>
                         <p className='text-[11px] text-slate-500 dark:text-slate-400 leading-normal'>
-                          Håller datumen reserverade i 24–48 timmar medan vi förbereder hyresavtal.
+                          {t("preliminaryDesc")}
                         </p>
                       </label>
 
@@ -1009,7 +1018,7 @@ export function UnitCalendarInteract({
                         <div className='flex items-center justify-between mb-1'>
                           <span className='font-semibold text-xs text-slate-900 dark:text-white flex items-center gap-1.5'>
                             <ShieldCheck className='w-3.5 h-3.5 text-slate-500' />
-                            Bokningsförfrågan
+                            {t("inquiryTitle")}
                           </span>
                           <input
                             type='radio'
@@ -1020,7 +1029,7 @@ export function UnitCalendarInteract({
                           />
                         </div>
                         <p className='text-[11px] text-slate-500 dark:text-slate-400 leading-normal'>
-                          Öppen prisförfrågan och intresseanmälan utan preliminär låsning av datumen.
+                          {t("inquiryDesc")}
                         </p>
                       </label>
                     </div>
@@ -1029,91 +1038,91 @@ export function UnitCalendarInteract({
                   {/* Guest Contact & Address Details */}
                   <div className='space-y-3 pt-1'>
                     <label className='block text-xs font-semibold uppercase tracking-wider text-slate-500 dark:text-slate-400'>
-                      Kontakt- och adressuppgifter
+                      {t("contactSectionLabel")}
                     </label>
 
                     <div className='grid grid-cols-1 sm:grid-cols-2 gap-3'>
-                      <FormField label='För- och efternamn' required labelVariant="booking">
+                      <FormField label={t("fullNameLabel")} required labelVariant="booking">
                         <input
                           type='text'
                           required
                           value={customerName}
                           onChange={(e) => setCustomerName(e.target.value)}
-                          placeholder='Anna Andersson'
+                          placeholder={t("fullNamePlaceholder")}
                           className='w-full rounded-xl border border-slate-300 dark:border-slate-700 bg-transparent p-2.5 text-xs text-slate-900 dark:text-white focus:border-sky-500 focus:outline-none'
                         />
                       </FormField>
 
-                      <FormField label='E-postadress' required labelVariant="booking">
+                      <FormField label={t("emailLabel")} required labelVariant="booking">
                         <input
                           type='email'
                           required
                           value={customerEmail}
                           onChange={(e) => setCustomerEmail(e.target.value)}
-                          placeholder='anna@example.com'
+                          placeholder={t("emailPlaceholder")}
                           className='w-full rounded-xl border border-slate-300 dark:border-slate-700 bg-transparent p-2.5 text-xs text-slate-900 dark:text-white focus:border-sky-500 focus:outline-none'
                         />
                       </FormField>
 
-                      <FormField label='Mobilnummer' labelVariant="booking">
+                      <FormField label={t("mobileLabel")} labelVariant="booking">
                         <input
                           type='tel'
                           value={customerMobile}
                           onChange={(e) => setCustomerMobile(e.target.value)}
-                          placeholder='+46 70 123 4567'
+                          placeholder={t("mobilePlaceholder")}
                           className='w-full rounded-xl border border-slate-300 dark:border-slate-700 bg-transparent p-2.5 text-xs text-slate-900 dark:text-white focus:border-sky-500 focus:outline-none'
                         />
                       </FormField>
 
-                      <FormField label='Fast telefon (valfritt)' labelVariant="booking">
+                      <FormField label={t("phoneLabel")} labelVariant="booking">
                         <input
                           type='tel'
                           value={customerPhone}
                           onChange={(e) => setCustomerPhone(e.target.value)}
-                          placeholder='+46 8 123 456'
+                          placeholder={t("phonePlaceholder")}
                           className='w-full rounded-xl border border-slate-300 dark:border-slate-700 bg-transparent p-2.5 text-xs text-slate-900 dark:text-white focus:border-sky-500 focus:outline-none'
                         />
                       </FormField>
 
                       <FormField
-                        label='Gatuadress (Adressrad 1)'
+                        label={t("addressLabel")}
                         labelVariant="booking"
                         className='sm:col-span-2'>
                         <input
                           type='text'
                           value={addressLine1}
                           onChange={(e) => setAddressLine1(e.target.value)}
-                          placeholder='Storgatan 12'
+                          placeholder={t("addressPlaceholder")}
                           className='w-full rounded-xl border border-slate-300 dark:border-slate-700 bg-transparent p-2.5 text-xs text-slate-900 dark:text-white focus:border-sky-500 focus:outline-none'
                         />
                       </FormField>
 
-                      <FormField label='Postnummer' labelVariant="booking">
+                      <FormField label={t("postalCodeLabel")} labelVariant="booking">
                         <input
                           type='text'
                           value={postalCode}
                           onChange={(e) => setPostalCode(e.target.value)}
-                          placeholder='123 45'
+                          placeholder={t("postalCodePlaceholder")}
                           className='w-full rounded-xl border border-slate-300 dark:border-slate-700 bg-transparent p-2.5 text-xs text-slate-900 dark:text-white focus:border-sky-500 focus:outline-none'
                         />
                       </FormField>
 
-                      <FormField label='Ort' labelVariant="booking">
+                      <FormField label={t("cityLabel")} labelVariant="booking">
                         <input
                           type='text'
                           value={city}
                           onChange={(e) => setCity(e.target.value)}
-                          placeholder='Stockholm'
+                          placeholder={t("cityPlaceholder")}
                           className='w-full rounded-xl border border-slate-300 dark:border-slate-700 bg-transparent p-2.5 text-xs text-slate-900 dark:text-white focus:border-sky-500 focus:outline-none'
                         />
                       </FormField>
 
-                      <FormField label='Land' labelVariant="booking" className='sm:col-span-2'>
+                      <FormField label={t("countryLabel")} labelVariant="booking" className='sm:col-span-2'>
                         <input
                           type='text'
                           value={country}
                           onChange={(e) => setCountry(e.target.value)}
-                          placeholder='Sverige'
+                          placeholder={t("countryPlaceholder")}
                           className='w-full rounded-xl border border-slate-300 dark:border-slate-700 bg-transparent p-2.5 text-xs text-slate-900 dark:text-white focus:border-sky-500 focus:outline-none'
                         />
                       </FormField>
@@ -1123,11 +1132,11 @@ export function UnitCalendarInteract({
                   {/* Guests and Pet Breakdown */}
                   <div className='space-y-3 pt-1'>
                     <label className='block text-xs font-semibold uppercase tracking-wider text-slate-500 dark:text-slate-400'>
-                      Sällskap
+                      {t("partySectionLabel")}
                     </label>
 
                     <div className='grid grid-cols-3 gap-3'>
-                      <FormField label='Antal vuxna' labelVariant="booking">
+                      <FormField label={t("adultsLabel")} labelVariant="booking">
                         <input
                           type='number'
                           min={1}
@@ -1138,7 +1147,7 @@ export function UnitCalendarInteract({
                         />
                       </FormField>
 
-                      <FormField label='Antal barn' labelVariant="booking">
+                      <FormField label={t("childrenLabel")} labelVariant="booking">
                         <input
                           type='number'
                           min={0}
@@ -1149,7 +1158,7 @@ export function UnitCalendarInteract({
                         />
                       </FormField>
 
-                      <FormField label='Husdjur' labelVariant="booking">
+                      <FormField label={t("petsLabel")} labelVariant="booking">
                         <input
                           type='number'
                           min={0}
@@ -1164,13 +1173,13 @@ export function UnitCalendarInteract({
 
                   {/* Guest message / special requests */}
                   <FormField
-                    label='Meddelande eller särskilda önskemål till hyresvärden'
+                    label={t("notesLabel")}
                     labelVariant="booking">
                     <textarea
                       rows={3}
                       value={customerNotes}
                       onChange={(e) => setCustomerNotes(e.target.value)}
-                      placeholder='T.ex. ankomsttid, frågor om barnsäng, sänglinne eller specifika önskemål...'
+                      placeholder={t("notesPlaceholder")}
                       className='w-full rounded-xl border border-slate-300 dark:border-slate-700 bg-transparent p-2.5 text-xs text-slate-900 dark:text-white focus:border-sky-500 focus:outline-none resize-none'
                     />
                   </FormField>
@@ -1178,13 +1187,15 @@ export function UnitCalendarInteract({
                   {/* Summary & Price */}
                   <div className='border-t border-slate-200 dark:border-slate-800 pt-3 flex items-center justify-between'>
                     <div>
-                      <span className='text-xs text-slate-500 block'>Uppskattat totalpris:</span>
+                      <span className='text-xs text-slate-500 block'>{t("estimatedTotalLabel")}</span>
                       <span className='text-[11px] text-slate-400'>
-                        {nights} nätter • {adultsCount} vuxna{childrenCount > 0 ? `, ${childrenCount} barn` : ""}{petsCount > 0 ? `, ${petsCount} husdjur` : ""}
+                        {t("summaryNights", { nights })} • {t("summaryAdults", { count: adultsCount })}
+                        {childrenCount > 0 ? t("summaryChildren", { count: childrenCount }) : ""}
+                        {petsCount > 0 ? t("summaryPets", { count: petsCount }) : ""}
                       </span>
                     </div>
                     <span className='text-base font-bold text-sky-600 dark:text-sky-400'>
-                      {estimatedPrice.toLocaleString("sv-SE")} SEK
+                      {estimatedPrice.toLocaleString(intlTag)} SEK
                     </span>
                   </div>
 
@@ -1196,7 +1207,7 @@ export function UnitCalendarInteract({
                       size='sm'
                       onClick={() => setIsFormOpen(false)}
                     >
-                      Avbryt
+                      {t("cancel")}
                     </Button>
                     <Button
                       type='submit'
@@ -1204,7 +1215,7 @@ export function UnitCalendarInteract({
                       size='default'
                       loading={createMutation.isPending}
                     >
-                      <span>{isPreliminary ? "Skicka preliminär reservation" : "Skicka bokningsförfrågan"}</span>
+                      <span>{isPreliminary ? t("submitPreliminary") : t("submitInquiry")}</span>
                     </Button>
                   </div>
                 </form>
@@ -1217,6 +1228,7 @@ export function UnitCalendarInteract({
           booking={selectedAdminBooking}
           isOpen={Boolean(selectedAdminBooking)}
           onClose={() => setSelectedAdminBooking(null)}
+          locale={adminLanguage}
           onSave={async (updated) => {
             const res = await fetch("/api/cms/bookings", {
               method: "POST",
@@ -1225,7 +1237,9 @@ export function UnitCalendarInteract({
             });
             if (!res.ok) {
               const err = await res.json();
-              throw new Error(err.error || "Kunde inte spara bokning");
+              throw new Error(
+                err.error || (isSvAdmin ? "Kunde inte spara bokning" : "Could not save booking")
+              );
             }
             const saved = await res.json();
             await queryClient.invalidateQueries({ queryKey: ["bookings"] });

@@ -2,7 +2,10 @@
 
 import React from "react";
 import { FlagIcon } from "@cms/components/ui";
-import { LANGUAGE_META } from "@cms/constants/languages";
+import {
+  getAdminLanguageLabel,
+  getLanguageMeta,
+} from "@cms/constants/languages";
 import {
   TextFieldVariant,
   RichTextToolbarConfig,
@@ -46,18 +49,15 @@ export function TextEditorPanel({
   className = "",
 }: TextEditorPanelProps) {
   const normLocale = (locale || "sv").toLowerCase();
-  const meta = LANGUAGE_META[normLocale] || {
-    code: normLocale.toUpperCase(),
-    flag: "🌐",
-    label: normLocale.toUpperCase(),
-  };
+  const meta = getLanguageMeta(normLocale);
+  const languageLabel = getAdminLanguageLabel(normLocale, adminLanguage);
 
   const isSvAdmin = adminLanguage === "sv";
   const defaultPlaceholder =
     placeholder ||
     (isSvAdmin
-      ? `Skriv innehåll på ${meta.label}...`
-      : `Enter text in ${meta.label}...`);
+      ? `Skriv innehåll på ${languageLabel}...`
+      : `Enter text in ${languageLabel}...`);
 
   const selectableLocales =
     availableLocales && availableLocales.length > 0
@@ -81,7 +81,7 @@ export function TextEditorPanel({
             {meta.code}
           </span>
           <span className="text-xs font-semibold text-slate-200">
-            {meta.label}
+            {languageLabel}
           </span>
           {isPrimary && (
             <span className="text-[10px] uppercase font-bold tracking-wide text-sky-400 bg-sky-500/10 px-1.5 py-0.2 rounded border border-sky-500/20">
@@ -102,13 +102,11 @@ export function TextEditorPanel({
               className="rounded-md border border-slate-700 bg-slate-900 px-2 py-1 text-xs font-medium text-slate-200 focus:border-sky-500 focus:outline-none"
             >
               {selectableLocales.map((loc) => {
-                const optMeta = LANGUAGE_META[loc] || {
-                  code: loc.toUpperCase(),
-                  label: loc.toUpperCase(),
-                };
+                const optMeta = getLanguageMeta(loc);
+                const optLabel = getAdminLanguageLabel(loc, adminLanguage);
                 return (
                   <option key={loc} value={loc}>
-                    {optMeta.label} ({optMeta.code})
+                    {optLabel} ({optMeta.code})
                   </option>
                 );
               })}

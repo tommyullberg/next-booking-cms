@@ -41,8 +41,9 @@ NextBooking CMS is a modular headless CMS and direct-booking engine built in a N
 - **Monorepo multi-site architecture**: Shared engine in `packages/cms-core` powering independent client apps (`apps/demo`, `apps/lullyhill`) with isolated PostgreSQL databases and custom public templates.
 - **Inline bilingual Tiptap CMS**: Click-to-edit text fields (`singleline`, `multiline`, `richtext` with `minimal`/`standard`/`full` toolbar presets), smart internal CMS links resolved dynamically by page ID (including `href`-less link preservation in Tiptap), HTML source editing, DOMPurify sanitization, and side-by-side multi-language editing with swap protection.
 - **AI-assisted translation &amp; smart link localization**: Admin-configured single-provider translation (Google Gemini, OpenAI, Anthropic Claude, DeepL) with AES-256-GCM encrypted API keys, dynamic text-only model discovery with persistent caching, configurable request timeouts, and a Test &amp; Status activity log. Directional editor buttons open a compact target-panel overlay (`Arrows`/`List`, persisted in `localStorage`) with 1–3 adaptive suggestions, honest optional style labels, overwrite confirmation, and retryable 503/429/timeout handling. A deterministic HTML link localizer automatically maps both CMS page-ID smart links and root-relative `/locale/slug` links (preserving query strings and hash fragments) to the matching active target-language page.
-- **Direct booking engine &amp; two-way iCal sync**: Flexible-date availability search (`± 2 days`), seasonal pricing matrices, optional add-ons, interactive unit availability calendars with split turnover half-days, and multi-channel iCal calendar synchronization.
-- **Security &amp; RBAC**: NextAuth v4 authentication with role-based access control (`SUPERADMIN`, `ADMIN`, `EDITOR`), centralized admin route middleware, AES-256-GCM secret encryption for admin-stored provider keys, server-authoritative language validation, API-level input validation, and 231 unit tests across 52 suites.
+- **Public visitor i18n &amp; multilingual navigation**: Isolated visitor-side translation layer (`packages/cms-core/src/i18n/public/messages/*.json` covering `sv`, `en`, `de`, `fi`, `no`, `da` with automated parity tests) mounted via `PublicIntlProvider` inside `CMSPageProvider` so `InlineEditor` keeps the admin's language while visitor calendars, search forms, `DatePicker`, gallery lightbox, theme toggles, and booking unit badges follow the active page locale. Paired with localized top/mobile menus and footers (admin-configurable visibility/fallback for untranslated sections and subpages) and the compact Globe + code language switcher (`SV ▾`, with adaptive mobile label tiers).
+- **Direct booking engine &amp; iCal calendar sync**: Flexible-date availability search (`± 2 days`), seasonal pricing matrices, optional add-ons, interactive unit availability calendars with split turnover half-days, external iCal calendar import (including one-way OTA feeds such as Booking.com), and `.ics` feed export.
+- **Security &amp; RBAC**: NextAuth v4 authentication with role-based access control (`SUPERADMIN`, `ADMIN`, `EDITOR`), centralized admin route middleware, AES-256-GCM secret encryption for admin-stored provider keys, server-authoritative language validation, API-level input validation, and 243 unit tests across 55 suites.
 
 </details>
 
@@ -120,11 +121,10 @@ By default, `apps/demo` runs on `http://localhost:3000` and `apps/lullyhill` run
 
 <br />
 
-Work in progress. Core CMS architecture, inline bilingual Tiptap editing, AI-assisted translation with smart link localization, public demo templates, the booking/iCal engine, and 231 unit tests (52 suites) are in place.
+Work in progress. Core CMS architecture, inline bilingual Tiptap editing, AI-assisted translation with smart link localization, 6-language public visitor i18n, multilingual public navigation and visitor language switcher, public demo templates, the booking/iCal engine, and 243 unit tests (55 suites) are in place.
 
 Upcoming work covers:
 
-- Public visitor language switcher respecting per-page active languages and localized menu filtering.
 - iCal synchronization hardening and conflict reporting refinements.
 - Production readiness checks (containerization, object storage, transactional email, and dependency/security updates).
 

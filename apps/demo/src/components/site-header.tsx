@@ -7,6 +7,9 @@ import {
   CMSPageData,
   CMSNavigationSection,
   CmsBrandLogo,
+  PublicLanguageSwitcher,
+  getLanguageMeta,
+  getNavigationUiCopy,
 } from "@next-booking/cms-core";
 import { ThemeToggle } from "./theme-toggle";
 import { MobileMenu } from "./mobile-menu";
@@ -47,6 +50,9 @@ export function SiteHeader({
   const navSections: CMSNavigationSection[] = page.navigation_sections || [];
   const rootSection = navSections.find((s) => s.is_root);
   const currentPageIdNum = Number(page.id);
+  const currentLocale =
+    page.language_context?.currentLocale || page.current_locale || "sv";
+  const navCopy = getNavigationUiCopy(currentLocale);
 
   // Build concise desktop top-level links from navigation sections (max 5 visible)
   const desktopNavItems: Array<{
@@ -54,6 +60,7 @@ export function SiteHeader({
     label: string;
     href: string;
     isActive: boolean;
+    fallbackLocale?: string | null;
   }> = [];
 
   if (rootSection) {
@@ -66,6 +73,7 @@ export function SiteHeader({
       label: rootSection.name || "Hem",
       href: rootSection.start_page_url || "/",
       isActive: isRootActive,
+      fallbackLocale: rootSection.fallback_locale,
     });
   }
 
@@ -80,13 +88,18 @@ export function SiteHeader({
       label: sec.name,
       href: sec.start_page_url,
       isActive: isSectionActive,
+      fallbackLocale: sec.fallback_locale,
     });
   }
 
   const visibleDesktopNavItems = desktopNavItems.slice(0, 5);
 
   return (
-    <header className="border-b border-neutral-300 dark:border-slate-800 bg-neutral-200/95 dark:bg-slate-900/90 shadow-xs shadow-black/5 dark:shadow-none backdrop-blur-md sticky top-0 z-40">
+    <header
+      className={`border-b border-neutral-300 dark:border-slate-800 bg-neutral-200/95 dark:bg-slate-900/90 shadow-xs shadow-black/5 dark:shadow-none backdrop-blur-md sticky top-0 ${
+        isMenuOpen ? "z-[60]" : "z-40"
+      }`}
+    >
       <div className="max-w-6xl mx-auto px-4 sm:px-6 lg:px-8 h-14 flex items-center justify-between gap-4 relative">
         <Link href={rootSection?.start_page_url || "/"} className="flex items-center gap-3 shrink-0 group">
           <CmsBrandLogo
@@ -105,27 +118,43 @@ export function SiteHeader({
 
         {visibleDesktopNavItems.length > 0 && (
           <nav
-            aria-label="Huvudnavigering"
+            aria-label={navCopy.mainNavAriaLabel}
             className="hidden md:flex items-center gap-5"
           >
-            {visibleDesktopNavItems.map((item) => (
-              <Link
-                key={item.key}
-                href={item.href}
-                aria-current={item.isActive ? "page" : undefined}
-                className={`text-xs transition-colors whitespace-nowrap ${
-                  item.isActive
-                    ? "font-semibold text-neutral-950 dark:text-white"
-                    : "font-medium text-neutral-700 dark:text-slate-300 hover:text-neutral-950 dark:hover:text-white"
-                }`}
-              >
-                {item.label}
-              </Link>
-            ))}
+            {visibleDesktopNavItems.map((item) => {
+              const fallbackTooltip = item.fallbackLocale
+                ? navCopy.fallbackLanguageTooltip(
+                    getLanguageMeta(item.fallbackLocale).nativeName
+                  )
+                : undefined;
+              return (
+                <Link
+                  key={item.key}
+                  href={item.href}
+                  title={fallbackTooltip}
+                  aria-current={item.isActive ? "page" : undefined}
+                  className={`inline-flex items-center gap-1.5 text-xs transition-colors whitespace-nowrap ${
+                    item.isActive
+                      ? "font-semibold text-neutral-950 dark:text-white"
+                      : "font-medium text-neutral-700 dark:text-slate-300 hover:text-neutral-950 dark:hover:text-white"
+                  }`}
+                >
+                  <span>{item.label}</span>
+                  {item.fallbackLocale && (
+                    <span className="rounded border border-neutral-300 dark:border-slate-700 bg-neutral-100 dark:bg-slate-800 px-1 py-px text-[9px] font-semibold uppercase tracking-wide text-neutral-500 dark:text-slate-400">
+                      {item.fallbackLocale.toUpperCase()}
+                    </span>
+                  )}
+                </Link>
+              );
+            })}
           </nav>
         )}
 
         <div className="flex items-center gap-2 shrink-0">
+          <div className="hidden sm:block">
+            <PublicLanguageSwitcher page={page} variant="dropdown" />
+          </div>
           <div className="hidden sm:block">
             <ThemeToggle />
           </div>
@@ -135,11 +164,11 @@ export function SiteHeader({
             onClick={toggleMenu}
             aria-expanded={isMenuOpen}
             aria-haspopup="dialog"
-            aria-label="Toggle navigation menu"
+            aria-label={navCopy.toggleMenuAriaLabel}
             className="inline-flex items-center gap-2 rounded-xl border border-neutral-300 dark:border-slate-700 bg-neutral-50 dark:bg-slate-900 px-3 py-1.5 text-xs font-semibold text-foreground shadow-xs hover:bg-white dark:hover:bg-slate-800 transition"
           >
             {isMenuOpen ? <X className="w-4 h-4" /> : <Menu className="w-4 h-4" />}
-            <span className="hidden min-[480px]:inline">Menu</span>
+            <span className="hidden min-[480px]:inline">{navCopy.menuButtonLabel}</span>
           </button>
         </div>
 
@@ -149,6 +178,7 @@ export function SiteHeader({
           onClose={closeMenu}
           sections={navSections}
           currentPageId={page.id}
+          page={page}
           triggerRef={menuButtonRef}
         />
       </div>
