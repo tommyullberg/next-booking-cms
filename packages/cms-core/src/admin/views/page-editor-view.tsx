@@ -1,7 +1,7 @@
 "use client";
 
 import React, { useState, useId } from "react";
-import { useTranslations } from "next-intl";
+import { useLocale, useTranslations } from "next-intl";
 import { Card } from "@cms/components/ui";
 import { cleanSlugInput, validateSlugInput } from "@cms/utils/slug";
 import {
@@ -9,6 +9,7 @@ import {
   resolveTemplateOption,
 } from "@cms/templates/types";
 import {
+  AdminLanguage,
   DEFAULT_SITE_LANGUAGE,
   DEFAULT_LANGUAGE_URL_PREFIX,
   SupportedLocale,
@@ -38,6 +39,13 @@ import {
   PublicationSection,
   PageStatusSidebar,
 } from "./page-editor/components";
+import {
+  AiTranslateMissingButton,
+  buildPageTitlesContextHint,
+  type TranslateMissingBatchEntry,
+  useAiTranslationAvailability,
+  useStructuredFieldTranslator,
+} from "../components/ai-field-translator";
 
 export type { PageStatus, PageEditorData, PageEditorViewProps };
 
@@ -52,12 +60,19 @@ export function PageEditorView({
   activeLocales = ["sv", "en", "de"],
   defaultLanguage: propDefaultLanguage = DEFAULT_SITE_LANGUAGE,
   defaultLanguageUrlPrefix: propDefaultLanguageUrlPrefix = DEFAULT_LANGUAGE_URL_PREFIX,
-  adminLanguage = "en",
+  adminLanguage,
+  titleSuffix,
+  aiTranslationEnabled: propAiTranslationEnabled,
   initialFieldLayouts,
   onBack,
   onSave,
 }: PageEditorViewProps) {
   const t = useTranslations("pageEditor");
+  const intlLocale = useLocale();
+  const effectiveAdminLanguage: AdminLanguage =
+    adminLanguage ?? (intlLocale === "sv" ? "sv" : "en");
+  const aiEnabled = useAiTranslationAvailability(propAiTranslationEnabled);
+  const translator = useStructuredFieldTranslator(effectiveAdminLanguage);
 
   const defaultLanguage: SupportedLocale = propDefaultLanguage;
   const defaultLanguageUrlPrefix: DefaultLanguageUrlPrefix = propDefaultLanguageUrlPrefix;
@@ -358,9 +373,170 @@ export function PageEditorView({
       <div className='grid grid-cols-1 lg:grid-cols-3 gap-6 items-start'>
         {/* Left Column: Document Info & Metadata */}
         <div className='lg:col-span-2 space-y-3'>
-          <h2 className='text-sm font-semibold text-slate-200'>
-            {t("docInfoTitle")}
-          </h2>
+          {(() => {
+            const missingPageTranslationEntries: TranslateMissingBatchEntry[] = [];
+            const linkSourceText = primaryLinkTitle.trim();
+            const slugSourceText =
+              (separateSlugs[defaultLanguage] || "").trim() || primaryTitle.trim();
+            const slugContextHint = buildPageTitlesContextHint({
+              defaultLanguage,
+              primaryTitle,
+              translations,
+              activeLocales: pageActiveLanguages,
+              useSamePageTitle,
+            });
+
+            if (!useSamePageTitle && primaryTitle.trim()) {
+              secondaryActiveLocales.forEach((loc) => {
+                if (!(translations[loc]?.pageTitle || "").trim()) {
+                  missingPageTranslationEntries.push({
+                    id: `pageTitle:${loc}`,
+                    text: primaryTitle.trim(),
+                    targetLang: loc,
+                    fieldContext: "page-title",
+                    label: `Title (${loc.toUpperCase()})`,
+                    onApply: (val) => {
+                      updateTranslation(loc, "pageTitle", val);
+                      setTitleErrors((prev) => {
+                        if (!(loc in prev)) return prev;
+                        const next = { ...prev };
+                        delete next[loc];
+                        return next;
+                      });
+                    },
+                  });
+                }
+              });
+            }
+
+            if (!useSameLinkTitle && linkSourceText) {
+              secondaryActiveLocales.forEach((loc) => {
+                if (!(translations[loc]?.linkDescription || "").trim()) {
+                  missingPageTranslationEntries.push({
+                    id: `linkText:${loc}`,
+                    text: linkSourceText,
+                    targetLang: loc,
+                    fieldContext: "link-text",
+                    label: `Link (${loc.toUpperCase()})`,
+                    onApply: (val) => updateTranslation(loc, "linkDescription", val),
+                  });
+                }
+              });
+            }
+
+            if (!isHomepage && slugMode === "separate" && slugSourceText) {
+              secondaryActiveLocales.forEach((loc) => {
+                if (!(separateSlugs[loc] || "").trim()) {
+                  missingPageTranslationEntries.push({
+                    id: `urlSlug:${loc}`,
+                    text: slugSourceText,
+                    targetLang: loc,
+                    fieldContext: "slug",
+                    contextHint: slugContextHint,
+                    label: `Slug (${loc.toUpperCase()})`,
+                    validateValue: (val) =>
+                      validateSlugInput(val, {
+                        currentPageId: page.id,
+                        existingPages,
+                      }),
+                    onApply: (val) => {
+                      setSeparateSlugs((prev) => ({
+                        ...prev,
+                        [loc]: cleanSlugInput(val, false),
+                      }));
+                      setSlugErrors((prev) => {
+                        if (!(loc in prev)) return prev;
+                        const next = { ...prev };
+                        delete next[loc];
+                        return next;
+                      });
+                    },
+                  });
+                }
+              });
+            }
+
+            if (primaryMetaTitle.trim()) {
+              secondaryActiveLocales.forEach((loc) => {
+                if (!(translations[loc]?.metaTitle || "").trim()) {
+                  missingPageTranslationEntries.push({
+                    id: `metaTitle:${loc}`,
+                    text: primaryMetaTitle.trim(),
+                    targetLang: loc,
+                    fieldContext: "meta-title",
+                    label: `Meta Title (${loc.toUpperCase()})`,
+                    onApply: (val) => updateTranslation(loc, "metaTitle", val),
+                  });
+                }
+              });
+            }
+
+            if (primaryMetaDesc.trim()) {
+              secondaryActiveLocales.forEach((loc) => {
+                if (!(translations[loc]?.metaDescription || "").trim()) {
+                  missingPageTranslationEntries.push({
+                    id: `metaDescription:${loc}`,
+                    text: primaryMetaDesc.trim(),
+                    targetLang: loc,
+                    fieldContext: "meta-description",
+                    label: `Meta Desc (${loc.toUpperCase()})`,
+                    onApply: (val) => updateTranslation(loc, "metaDescription", val),
+                  });
+                }
+              });
+            }
+
+            const pageBatchFeedback = translator.batchFeedback["page-all-missing"];
+
+            return (
+              <div className='space-y-1.5'>
+                <div className='flex flex-wrap items-center justify-between gap-2'>
+                  <h2 className='text-sm font-semibold text-slate-200'>
+                    {t("docInfoTitle")}
+                  </h2>
+                  {secondaryActiveLocales.length > 0 && (
+                    <AiTranslateMissingButton
+                      aiEnabled={aiEnabled}
+                      sourceEmpty={
+                        missingPageTranslationEntries.length === 0 &&
+                        !primaryTitle.trim()
+                      }
+                      hasMissingTargets={missingPageTranslationEntries.length > 0}
+                      sourceLang={defaultLanguage}
+                      adminLanguage={effectiveAdminLanguage}
+                      label={
+                        effectiveAdminLanguage === "sv"
+                          ? "Översätt alla saknade"
+                          : "Translate all missing"
+                      }
+                      missingCount={missingPageTranslationEntries.length}
+                      isLoading={
+                        translator.batchLoadingGroup === "page-all-missing"
+                      }
+                      onClick={() =>
+                        translator.translateMissingBatch({
+                          groupKey: "page-all-missing",
+                          sourceLang: defaultLanguage,
+                          entries: missingPageTranslationEntries,
+                        })
+                      }
+                    />
+                  )}
+                </div>
+                {pageBatchFeedback && (
+                  <p
+                    className={`text-[11px] ${
+                      pageBatchFeedback.type === "error"
+                        ? "text-rose-400"
+                        : "text-emerald-400"
+                    }`}
+                  >
+                    {pageBatchFeedback.message}
+                  </p>
+                )}
+              </div>
+            );
+          })()}
 
           <Card variant='admin' className='p-6'>
             <form onSubmit={handleSave} className='space-y-6'>
@@ -369,7 +545,7 @@ export function PageEditorView({
                 siteLanguages={siteLanguages}
                 pageActiveLanguages={pageActiveLanguages}
                 defaultLanguage={defaultLanguage}
-                adminLanguage={adminLanguage}
+                adminLanguage={effectiveAdminLanguage}
                 onToggleLanguage={togglePageLanguage}
               />
 
@@ -378,7 +554,7 @@ export function PageEditorView({
                 primaryInputId={primaryInputId}
                 primaryLinkId={primaryLinkId}
                 defaultLanguage={defaultLanguage}
-                adminLanguage={adminLanguage}
+                adminLanguage={effectiveAdminLanguage}
                 fieldLayouts={fieldLayouts}
                 onLayoutChange={setLayout}
                 pageActiveLanguages={pageActiveLanguages}
@@ -395,6 +571,8 @@ export function PageEditorView({
                 setUseSameLinkTitle={setUseSameLinkTitle}
                 titleErrors={titleErrors}
                 setTitleErrors={setTitleErrors}
+                aiEnabled={aiEnabled}
+                translator={translator}
               />
 
               {/* 3. Slughantering / Slug Mode */}
@@ -403,7 +581,7 @@ export function PageEditorView({
                 isHomepage={isHomepage}
                 defaultLanguage={defaultLanguage}
                 defaultLanguageUrlPrefix={defaultLanguageUrlPrefix}
-                adminLanguage={adminLanguage}
+                adminLanguage={effectiveAdminLanguage}
                 fieldLayouts={fieldLayouts}
                 onLayoutChange={setLayout}
                 pageActiveLanguages={pageActiveLanguages}
@@ -416,6 +594,12 @@ export function PageEditorView({
                 onSeparateSlugChange={(loc, val) => {
                   const cleaned = cleanSlugInput(val, true);
                   setSeparateSlugs((prev) => ({ ...prev, [loc]: cleaned }));
+                  setSlugErrors((prev) => {
+                    if (!(loc in prev)) return prev;
+                    const next = { ...prev };
+                    delete next[loc];
+                    return next;
+                  });
                 }}
                 onSeparateSlugBlur={(loc) => {
                   setSeparateSlugs((prev) => ({
@@ -425,6 +609,17 @@ export function PageEditorView({
                 }}
                 slugErrors={slugErrors}
                 slugValidation={slugValidation}
+                primaryTitle={primaryTitle}
+                slugContextHint={buildPageTitlesContextHint({
+                  defaultLanguage,
+                  primaryTitle,
+                  translations,
+                  activeLocales: pageActiveLanguages,
+                  useSamePageTitle,
+                })}
+                existingPages={existingPages}
+                aiEnabled={aiEnabled}
+                translator={translator}
               />
 
               {/* 3b. SEO & Social Sharing */}
@@ -432,7 +627,7 @@ export function PageEditorView({
                 primaryMetaTitleId={primaryMetaTitleId}
                 primaryMetaDescId={primaryMetaDescId}
                 defaultLanguage={defaultLanguage}
-                adminLanguage={adminLanguage}
+                adminLanguage={effectiveAdminLanguage}
                 fieldLayouts={fieldLayouts}
                 onLayoutChange={setLayout}
                 pageActiveLanguages={pageActiveLanguages}
@@ -443,6 +638,9 @@ export function PageEditorView({
                 setPrimaryMetaDesc={setPrimaryMetaDesc}
                 translations={translations}
                 updateTranslation={updateTranslation}
+                titleSuffix={titleSuffix}
+                aiEnabled={aiEnabled}
+                translator={translator}
               />
 
               {/* 4. Page Template */}
@@ -484,7 +682,7 @@ export function PageEditorView({
                 setPublicationStart={setPublicationStart}
                 publicationEnd={publicationEnd}
                 setPublicationEnd={setPublicationEnd}
-                adminLanguage={adminLanguage}
+                adminLanguage={effectiveAdminLanguage}
               />
             </form>
           </Card>

@@ -72,6 +72,8 @@ export interface PageEditorViewProps {
   defaultLanguage?: SupportedLocale;
   defaultLanguageUrlPrefix?: DefaultLanguageUrlPrefix;
   adminLanguage?: AdminLanguage;
+  titleSuffix?: string;
+  aiTranslationEnabled?: boolean;
   initialFieldLayouts?: Partial<PageEditorFieldLayouts>;
   onBack: () => void;
   onSave: (data: any) => Promise<void>;

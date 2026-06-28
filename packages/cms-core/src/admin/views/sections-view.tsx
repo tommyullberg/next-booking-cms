@@ -1,7 +1,7 @@
 "use client";
 
 import React, { useState, useId } from "react";
-import { useTranslations } from "next-intl";
+import { useLocale, useTranslations } from "next-intl";
 import { Plus, Trash2, Pencil, Check, GripVertical, Lock } from "lucide-react";
 import {
   Button,
@@ -15,7 +15,14 @@ import {
 import { useConfirm } from "@cms/components/confirm";
 import { cn } from "@cms/utils/cn";
 import { HOMEPAGE_ID } from "@cms/utils/slug";
-import { LANGUAGE_META } from "@cms/constants/languages";
+import { AdminLanguage, LANGUAGE_META } from "@cms/constants/languages";
+import {
+  AiFieldSuggestionsPopover,
+  AiFieldTranslateButton,
+  AiTranslateMissingButton,
+  useAiTranslationAvailability,
+  useStructuredFieldTranslator,
+} from "../components/ai-field-translator";
 
 export interface SectionItem {
   id: string;
@@ -37,6 +44,8 @@ export interface SectionsViewProps {
   sections: SectionItem[];
   pages?: SectionPageOption[];
   activeLanguages?: string[];
+  adminLanguage?: AdminLanguage;
+  aiTranslationEnabled?: boolean;
   onSaveSection?: (data: {
     id?: string;
     name: string;
@@ -61,6 +70,8 @@ export function SectionsView({
   sections,
   pages = [],
   activeLanguages = ["sv", "en", "de"],
+  adminLanguage,
+  aiTranslationEnabled: propAiTranslationEnabled,
   onSaveSection,
   onCreateSection,
   onDeleteSection,
@@ -68,7 +79,12 @@ export function SectionsView({
 }: SectionsViewProps) {
   const t = useTranslations("sections");
   const tCommon = useTranslations("common");
+  const intlLocale = useLocale();
+  const effectiveAdminLanguage: AdminLanguage =
+    adminLanguage ?? (intlLocale === "sv" ? "sv" : "en");
   const { confirm } = useConfirm();
+  const aiEnabled = useAiTranslationAvailability(propAiTranslationEnabled);
+  const translator = useStructuredFieldTranslator(effectiveAdminLanguage);
 
   const [editingId, setEditingId] = useState<string | null>(null);
   const [isAddingNew, setIsAddingNew] = useState(false);
@@ -93,6 +109,8 @@ export function SectionsView({
   const nonHomepagePages = pages.filter((p) => Number(p.id) !== HOMEPAGE_ID);
 
   const startEdit = (sec: SectionItem) => {
+    translator.dismissPopover();
+    translator.clearFeedback("section-edit");
     setIsAddingNew(false);
     setEditingId(sec.id);
     setEditNameSv(sec.name);
@@ -105,6 +123,8 @@ export function SectionsView({
   };
 
   const handleStartAddSection = () => {
+    translator.dismissPopover();
+    translator.clearFeedback("section-new");
     setEditingId("new-section");
     setIsAddingNew(true);
     setEditNameSv("");
@@ -119,6 +139,7 @@ export function SectionsView({
   };
 
   const handleCancelEdit = () => {
+    translator.dismissPopover();
     setEditingId(null);
     setIsAddingNew(false);
   };
@@ -164,6 +185,7 @@ export function SectionsView({
           });
         }
       }
+      translator.dismissPopover();
       setEditingId(null);
       setIsAddingNew(false);
     } finally {
@@ -303,7 +325,7 @@ export function SectionsView({
                 >
                   <div className="grid grid-cols-1 lg:grid-cols-12 gap-6 items-center">
                     {/* Column 1: Handle/Lock + Section Title */}
-                    <div className="lg:col-span-3 flex items-center gap-3.5">
+                    <div className="lg:col-span-2 flex items-center gap-3">
                       {isRootSection ? (
                         <span
                           className="text-sky-400"
@@ -330,7 +352,36 @@ export function SectionsView({
                     </div>
 
                     {/* Column 2: Stacked Multi-language Inputs */}
-                    <div className="lg:col-span-3 space-y-2">
+                    <div className="lg:col-span-4 space-y-2">
+                      {secondaryLocales.length > 0 && (
+                        <div className="flex items-center justify-end">
+                          <AiTranslateMissingButton
+                            aiEnabled={aiEnabled}
+                            sourceEmpty={!editNameSv.trim()}
+                            hasMissingTargets={secondaryLocales.some(
+                              (loc) => !(editTranslations[loc] || "").trim()
+                            )}
+                            sourceLang="sv"
+                            adminLanguage={effectiveAdminLanguage}
+                            isLoading={translator.batchLoadingGroup === `section-${sec.id}`}
+                            onClick={() =>
+                              translator.translateMissing({
+                                groupKey: `section-${sec.id}`,
+                                sourceText: editNameSv,
+                                sourceLang: "sv",
+                                targetLocales: secondaryLocales,
+                                fieldContext: "section-name",
+                                isEmpty: (loc) => !(editTranslations[loc] || "").trim(),
+                                onApply: (loc, value) =>
+                                  setEditTranslations((prev) => ({
+                                    ...prev,
+                                    [loc]: value,
+                                  })),
+                              })
+                            }
+                          />
+                        </div>
+                      )}
                       <div className="flex items-center gap-2.5">
                         <Label htmlFor={editNameId} className="inline-flex items-center gap-2 w-12 cms-text-code font-semibold text-slate-300 shrink-0 cursor-pointer">
                           <FlagIcon code="sv" size="sm" />
@@ -352,29 +403,88 @@ export function SectionsView({
                           label: loc,
                         };
                         const transFieldId = `${baseFieldId}-${sec.id}-${loc}`;
+                        const aiKey = `section:${sec.id}:${loc}`;
+                        const currentVal = editTranslations[loc] || "";
                         return (
-                          <div key={loc} className="flex items-center gap-2.5">
-                            <Label htmlFor={transFieldId} className="inline-flex items-center gap-2 w-12 cms-text-code font-semibold text-slate-400 shrink-0 cursor-pointer">
-                              <FlagIcon code={loc} size="sm" />
-                              <span>{meta.code}</span>
-                            </Label>
-                            <Input
-                              id={transFieldId}
-                              type="text"
-                              variant="admin"
-                              size="sm"
-                              value={editTranslations[loc] || ""}
-                              onChange={(e) =>
-                                setEditTranslations((prev) => ({
-                                  ...prev,
-                                  [loc]: e.target.value,
-                                }))
-                              }
-                              placeholder="—"
-                            />
+                          <div key={loc} className="space-y-1">
+                            <div className="flex items-center gap-2.5">
+                              <Label htmlFor={transFieldId} className="inline-flex items-center gap-2 w-12 cms-text-code font-semibold text-slate-400 shrink-0 cursor-pointer">
+                                <FlagIcon code={loc} size="sm" />
+                                <span>{meta.code}</span>
+                              </Label>
+                              <div className="flex flex-1 min-w-0 items-center rounded-lg border border-admin-border bg-admin-field overflow-hidden focus-within:border-admin-accent focus-within:ring-2 focus-within:ring-admin-accent/40 transition">
+                                <Input
+                                  id={transFieldId}
+                                  type="text"
+                                  value={currentVal}
+                                  onChange={(e) =>
+                                    setEditTranslations((prev) => ({
+                                      ...prev,
+                                      [loc]: e.target.value,
+                                    }))
+                                  }
+                                  placeholder="—"
+                                  className="h-auto flex-1 min-w-0 border-0 bg-transparent px-3 py-1.5 text-xs text-white placeholder:text-slate-500 focus-visible:ring-0 focus-visible:ring-offset-0"
+                                />
+                                <AiFieldTranslateButton
+                                  aiEnabled={aiEnabled}
+                                  sourceEmpty={!editNameSv.trim()}
+                                  sourceLang="sv"
+                                  targetLang={loc}
+                                  adminLanguage={effectiveAdminLanguage}
+                                  fieldLabel={meta.label}
+                                  isLoading={translator.loadingKey === aiKey}
+                                  isActive={translator.popover?.key === aiKey}
+                                  onClick={() => {
+                                    if (translator.popover?.key === aiKey) {
+                                      translator.dismissPopover();
+                                      return;
+                                    }
+                                    translator.translateSingle({
+                                      key: aiKey,
+                                      text: editNameSv,
+                                      sourceLang: "sv",
+                                      targetLang: loc,
+                                      fieldContext: "section-name",
+                                    });
+                                  }}
+                                />
+                              </div>
+                            </div>
+                            <div className="pl-14">
+                              <AiFieldSuggestionsPopover
+                                popover={translator.popover}
+                                errorState={translator.errorState}
+                                fieldKey={aiKey}
+                                adminLanguage={effectiveAdminLanguage}
+                                multiline={false}
+                                hasExistingValue={currentVal.trim().length > 0}
+                                onApply={(val) => {
+                                  setEditTranslations((prev) => ({
+                                    ...prev,
+                                    [loc]: val,
+                                  }));
+                                  translator.dismissPopover();
+                                }}
+                                onDismiss={translator.dismissPopover}
+                                onRetry={(payload) => translator.translateSingle(payload)}
+                              />
+                            </div>
                           </div>
                         );
                       })}
+                      {translator.batchFeedback[`section-${sec.id}`] && (
+                        <p
+                          className={cn(
+                            "text-[11px] pl-14",
+                            translator.batchFeedback[`section-${sec.id}`].type === "error"
+                              ? "text-rose-400"
+                              : "text-emerald-400"
+                          )}
+                        >
+                          {translator.batchFeedback[`section-${sec.id}`].message}
+                        </p>
+                      )}
                     </div>
 
                     {/* Column 3: Section start page dropdown (Locked for Root Section 1001) */}
@@ -562,7 +672,7 @@ export function SectionsView({
         {isAddingNew && editingId === "new-section" && (
           <Card variant="admin" className="p-5 border-sky-500/70 bg-slate-900/95 shadow-[0_0_25px_rgba(14,165,233,0.18)] transition-all">
             <div className="grid grid-cols-1 lg:grid-cols-12 gap-6 items-center">
-              <div className="lg:col-span-3 flex items-center gap-3.5">
+              <div className="lg:col-span-2 flex items-center gap-3">
                 <span
                   className="text-slate-600 cursor-grab"
                   aria-label="New section cannot be reordered until saved"
@@ -576,7 +686,36 @@ export function SectionsView({
                 </span>
               </div>
 
-              <div className="lg:col-span-3 space-y-2">
+              <div className="lg:col-span-4 space-y-2">
+                {secondaryLocales.length > 0 && (
+                  <div className="flex items-center justify-end">
+                    <AiTranslateMissingButton
+                      aiEnabled={aiEnabled}
+                      sourceEmpty={!editNameSv.trim()}
+                      hasMissingTargets={secondaryLocales.some(
+                        (loc) => !(editTranslations[loc] || "").trim()
+                      )}
+                      sourceLang="sv"
+                      adminLanguage={effectiveAdminLanguage}
+                      isLoading={translator.batchLoadingGroup === "section-new"}
+                      onClick={() =>
+                        translator.translateMissing({
+                          groupKey: "section-new",
+                          sourceText: editNameSv,
+                          sourceLang: "sv",
+                          targetLocales: secondaryLocales,
+                          fieldContext: "section-name",
+                          isEmpty: (loc) => !(editTranslations[loc] || "").trim(),
+                          onApply: (loc, value) =>
+                            setEditTranslations((prev) => ({
+                              ...prev,
+                              [loc]: value,
+                            })),
+                        })
+                      }
+                    />
+                  </div>
+                )}
                 <div className="flex items-center gap-2.5">
                   <Label htmlFor={`${baseFieldId}-new-name`} className="inline-flex items-center gap-2 w-12 cms-text-code font-semibold text-slate-300 shrink-0 cursor-pointer">
                     <FlagIcon code="sv" size="sm" />
@@ -599,29 +738,88 @@ export function SectionsView({
                     flag: "",
                     label: loc,
                   };
+                  const aiKey = `section:new:${loc}`;
+                  const currentVal = editTranslations[loc] || "";
                   return (
-                    <div key={loc} className="flex items-center gap-2.5">
-                      <Label htmlFor={`${baseFieldId}-new-${loc}`} className="inline-flex items-center gap-2 w-12 cms-text-code font-semibold text-slate-400 shrink-0 cursor-pointer">
-                        <FlagIcon code={loc} size="sm" />
-                        <span>{meta.code}</span>
-                      </Label>
-                      <Input
-                        id={`${baseFieldId}-new-${loc}`}
-                        type="text"
-                        variant="admin"
-                        size="sm"
-                        value={editTranslations[loc] || ""}
-                        onChange={(e) =>
-                          setEditTranslations((prev) => ({
-                            ...prev,
-                            [loc]: e.target.value,
-                          }))
-                        }
-                        placeholder={`Section name (${meta.code})`}
-                      />
+                    <div key={loc} className="space-y-1">
+                      <div className="flex items-center gap-2.5">
+                        <Label htmlFor={`${baseFieldId}-new-${loc}`} className="inline-flex items-center gap-2 w-12 cms-text-code font-semibold text-slate-400 shrink-0 cursor-pointer">
+                          <FlagIcon code={loc} size="sm" />
+                          <span>{meta.code}</span>
+                        </Label>
+                        <div className="flex flex-1 min-w-0 items-center rounded-lg border border-admin-border bg-admin-field overflow-hidden focus-within:border-admin-accent focus-within:ring-2 focus-within:ring-admin-accent/40 transition">
+                          <Input
+                            id={`${baseFieldId}-new-${loc}`}
+                            type="text"
+                            value={currentVal}
+                            onChange={(e) =>
+                              setEditTranslations((prev) => ({
+                                ...prev,
+                                [loc]: e.target.value,
+                              }))
+                            }
+                            placeholder={`Section name (${meta.code})`}
+                            className="h-auto flex-1 min-w-0 border-0 bg-transparent px-3 py-1.5 text-xs text-white placeholder:text-slate-500 focus-visible:ring-0 focus-visible:ring-offset-0"
+                          />
+                          <AiFieldTranslateButton
+                            aiEnabled={aiEnabled}
+                            sourceEmpty={!editNameSv.trim()}
+                            sourceLang="sv"
+                            targetLang={loc}
+                            adminLanguage={effectiveAdminLanguage}
+                            fieldLabel={meta.label}
+                            isLoading={translator.loadingKey === aiKey}
+                            isActive={translator.popover?.key === aiKey}
+                            onClick={() => {
+                              if (translator.popover?.key === aiKey) {
+                                translator.dismissPopover();
+                                return;
+                              }
+                              translator.translateSingle({
+                                key: aiKey,
+                                text: editNameSv,
+                                sourceLang: "sv",
+                                targetLang: loc,
+                                fieldContext: "section-name",
+                              });
+                            }}
+                          />
+                        </div>
+                      </div>
+                      <div className="pl-14">
+                        <AiFieldSuggestionsPopover
+                          popover={translator.popover}
+                          errorState={translator.errorState}
+                          fieldKey={aiKey}
+                          adminLanguage={effectiveAdminLanguage}
+                          multiline={false}
+                          hasExistingValue={currentVal.trim().length > 0}
+                          onApply={(val) => {
+                            setEditTranslations((prev) => ({
+                              ...prev,
+                              [loc]: val,
+                            }));
+                            translator.dismissPopover();
+                          }}
+                          onDismiss={translator.dismissPopover}
+                          onRetry={(payload) => translator.translateSingle(payload)}
+                        />
+                      </div>
                     </div>
                   );
                 })}
+                {translator.batchFeedback["section-new"] && (
+                  <p
+                    className={cn(
+                      "text-[11px] pl-14",
+                      translator.batchFeedback["section-new"].type === "error"
+                        ? "text-rose-400"
+                        : "text-emerald-400"
+                    )}
+                  >
+                    {translator.batchFeedback["section-new"].message}
+                  </p>
+                )}
               </div>
 
               <FormField
