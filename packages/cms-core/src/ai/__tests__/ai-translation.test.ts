@@ -18,6 +18,7 @@ import {
   MIN_AI_REQUEST_TIMEOUT_MS,
   OpenAiTranslationAdapter,
   appendAiTranslationLog,
+  buildBatchTranslationPrompts,
   buildTranslationPrompts,
   clearAiTranslationLogs,
   decryptSecret,
@@ -27,15 +28,23 @@ import {
   getAiTranslationAdminSettings,
   getAiTranslationLogs,
   getAiTranslationPublicSettings,
+  isTranslationFieldContext,
   localizeInternalLinksInHtml,
   maskApiKey,
+  parseBatchTranslations,
   parseTranslationCandidates,
+  postProcessTranslationCandidates,
   resolveAiTranslationRuntimeConfig,
   resolveTimeoutMs,
   saveAiTranslationSettings,
+  translateBatch,
   translateText,
 } from "../index";
-import { handleCmsApiRoute, handleTranslate } from "@cms/server/api-handlers";
+import {
+  handleCmsApiRoute,
+  handleTranslate,
+  handleTranslateBatch,
+} from "@cms/server/api-handlers";
 
 function jsonResponse(body: unknown, status = 200): Response {
   return new Response(JSON.stringify(body), {
@@ -1082,6 +1091,414 @@ describe("AI Translation Backend", () => {
       assert.ok(output.includes('href="/okand"'));
       assert.ok(output.includes('href="https://example.com/sv/om-oss"'));
       assert.ok(output.includes('href="mailto:test@example.com"'));
+    });
+  });
+
+  describe("structured fieldContext prompts, sanitization, and slugification", () => {
+    it("validates allowed fieldContext values", () => {
+      assert.strictEqual(isTranslationFieldContext("general"), true);
+      assert.strictEqual(isTranslationFieldContext("section-name"), true);
+      assert.strictEqual(isTranslationFieldContext("page-title"), true);
+      assert.strictEqual(isTranslationFieldContext("link-text"), true);
+      assert.strictEqual(isTranslationFieldContext("slug"), true);
+      assert.strictEqual(isTranslationFieldContext("meta-title"), true);
+      assert.strictEqual(isTranslationFieldContext("meta-description"), true);
+      assert.strictEqual(isTranslationFieldContext("html-raw"), false);
+      assert.strictEqual(isTranslationFieldContext(123), false);
+    });
+
+    it("adds context-specific plain-text and slug instructions to system prompt", () => {
+      const slugPrompt = buildTranslationPrompts({
+        text: "boenden/strandvillan",
+        sourceLang: "sv",
+        targetLang: "de",
+        format: "plain",
+        fieldContext: "slug",
+        contextHint: 'Page titles: sv="Strandvillan", en="Strandvillan", de="Strandvillan"',
+      });
+      assert.ok(slugPrompt.systemPrompt.includes("URL slug"));
+      assert.ok(slugPrompt.systemPrompt.includes("lowercase ASCII"));
+      assert.ok(slugPrompt.systemPrompt.includes("subdirectories"));
+      assert.ok(slugPrompt.systemPrompt.includes("proper nouns"));
+      assert.ok(slugPrompt.userPrompt.includes('Reference context: Page titles: sv="Strandvillan"'));
+
+      const metaPrompt = buildTranslationPrompts({
+        text: "Kort beskrivning",
+        sourceLang: "sv",
+        targetLang: "en",
+        format: "plain",
+        fieldContext: "meta-description",
+      });
+      assert.ok(metaPrompt.systemPrompt.includes("160 characters"));
+
+      const titlePrompt = buildTranslationPrompts({
+        text: "Våra boenden",
+        sourceLang: "sv",
+        targetLang: "de",
+        format: "plain",
+        fieldContext: "meta-title",
+      });
+      assert.ok(titlePrompt.systemPrompt.includes("60 characters"));
+    });
+
+    it("sanitizes, transliterates, preserves subdirectories, drops empty, and deduplicates slug candidates", () => {
+      const result = postProcessTranslationCandidates(
+        [
+          { text: "/Våra Boenden & Stugor!", style: "Natural" },
+          { text: "vara-boenden-stugor", style: "Duplicate" },
+          { text: "Unsere Unterkünfte / Straße", style: "German" },
+          { text: "/Våra Boenden / Gotland / Sjöstugan!", style: "Nested" },
+          { text: "!!! --- ///" },
+        ],
+        "slug"
+      );
+
+      assert.deepStrictEqual(result, [
+        { text: "vara-boenden-stugor", style: "Natural" },
+        { text: "unsere-unterkunfte/strasse", style: "German" },
+        { text: "vara-boenden/gotland/sjostugan", style: "Nested" },
+      ]);
+    });
+
+    it("strips accidental HTML tags and collapses newlines for singleline plain contexts", () => {
+      const titles = postProcessTranslationCandidates(
+        [
+          { text: "<strong>Our   Accommodations</strong>\nToday", style: "Natural" },
+          { text: "our accommodations today" },
+        ],
+        "page-title"
+      );
+      assert.deepStrictEqual(titles, [
+        { text: "Our Accommodations Today", style: "Natural" },
+      ]);
+
+      const descriptions = postProcessTranslationCandidates(
+        [{ text: "<p>Line one.</p>\n\n\n<p>Line two.</p>" }],
+        "meta-description"
+      );
+      assert.deepStrictEqual(descriptions, [
+        { text: "Line one.\n\nLine two." },
+      ]);
+    });
+
+    it("translateText post-processes slug candidates end-to-end and rejects invalid fieldContext/richtext combos", async () => {
+      const sameSlug = await translateText({
+        text: "Våra Boenden!",
+        sourceLang: "sv",
+        targetLang: "sv",
+        format: "plain",
+        fieldContext: "slug",
+      });
+      assert.strictEqual(sameSlug.success, true);
+      assert.strictEqual(sameSlug.translatedText, "vara-boenden");
+
+      const mock = setupMockSettingsStore({
+        [AI_TRANSLATION_SETTING_KEY]: JSON.stringify({
+          enabled: true,
+          provider: "gemini",
+          model: "gemini-flash-lite-latest",
+          variantCount: 3,
+          encryptedApiKey: encryptSecret("test-gemini-key"),
+        }),
+      });
+      try {
+        const res = await translateText(
+          {
+            text: "vara-boenden",
+            sourceLang: "sv",
+            targetLang: "de",
+            format: "plain",
+            fieldContext: "slug",
+          },
+          {
+            fetchFn: async () =>
+              jsonResponse({
+                candidates: [
+                  {
+                    content: {
+                      parts: [
+                        {
+                          text: JSON.stringify({
+                            candidates: [
+                              { text: "Unsere Unterkünfte!", style: "Natural" },
+                              { text: "Ferienhäuser", style: "Concise" },
+                            ],
+                          }),
+                        },
+                      ],
+                    },
+                  },
+                ],
+              }),
+          }
+        );
+        assert.strictEqual(res.success, true);
+        assert.strictEqual(res.translatedText, "unsere-unterkunfte");
+        assert.deepStrictEqual(res.candidates, [
+          { text: "unsere-unterkunfte", style: "Natural" },
+          { text: "ferienhauser", style: "Concise" },
+        ]);
+      } finally {
+        mock.restore();
+      }
+
+      const invalidContextReq = await createAuthRequest(
+        "http://localhost:3000/api/cms/translate",
+        "POST",
+        "EDITOR",
+        {
+          text: "Hello",
+          sourceLang: "en",
+          targetLang: "sv",
+          format: "plain",
+          fieldContext: "bogus",
+        }
+      );
+      const invalidContextRes = await handleTranslate(invalidContextReq);
+      assert.strictEqual(invalidContextRes.status, 400);
+
+      const badComboReq = await createAuthRequest(
+        "http://localhost:3000/api/cms/translate",
+        "POST",
+        "EDITOR",
+        {
+          text: "<p>Hello</p>",
+          sourceLang: "en",
+          targetLang: "sv",
+          format: "richtext",
+          fieldContext: "slug",
+        }
+      );
+      const badComboRes = await handleTranslate(badComboReq);
+      assert.strictEqual(badComboRes.status, 400);
+    });
+  });
+
+  describe("batch translation (single request for multiple fields)", () => {
+    it("builds batch prompts and parses/sanitizes mixed plain-text and slug fields", () => {
+      const items = [
+        {
+          id: "pageTitle:en",
+          text: "Våra boenden",
+          targetLang: "en",
+          fieldContext: "page-title" as const,
+        },
+        {
+          id: "urlSlug:de",
+          text: "vara-boenden",
+          targetLang: "de",
+          fieldContext: "slug" as const,
+          contextHint: 'Page titles: sv="Strandvillan", de="Strandvillan"',
+        },
+        {
+          id: "metaDescription:en",
+          text: "Boka direkt vid havet.",
+          targetLang: "en",
+          fieldContext: "meta-description" as const,
+        },
+      ];
+
+      const { systemPrompt, userPrompt } = buildBatchTranslationPrompts({
+        sourceLang: "sv",
+        items,
+      });
+      assert.ok(systemPrompt.includes('"translations"'));
+      assert.ok(systemPrompt.includes("slug"));
+      assert.ok(systemPrompt.includes("subdirectory"));
+      assert.ok(systemPrompt.includes("proper nouns"));
+      assert.ok(userPrompt.includes("pageTitle:en"));
+      assert.ok(userPrompt.includes("urlSlug:de"));
+      assert.ok(userPrompt.includes("contextHint"));
+
+      const parsed = parseBatchTranslations(
+        JSON.stringify({
+          translations: {
+            "pageTitle:en": "<strong>Our  Accommodations</strong>",
+            "urlSlug:de": "/Unsere Unterkünfte & Häuser!",
+            "metaDescription:en": "<p>Book directly by the sea.</p>",
+          },
+        }),
+        items
+      );
+
+      assert.deepStrictEqual(parsed, {
+        "pageTitle:en": "Our Accommodations",
+        "urlSlug:de": "unsere-unterkunfte-hauser",
+        "metaDescription:en": "Book directly by the sea.",
+      });
+    });
+
+    it("translateBatch sends a single upstream call and handles same-language items locally", async () => {
+      let fetchCalls = 0;
+      const mock = setupMockSettingsStore({
+        [AI_TRANSLATION_SETTING_KEY]: JSON.stringify({
+          enabled: true,
+          provider: "gemini",
+          model: "gemini-flash-lite-latest",
+          variantCount: 1,
+          encryptedApiKey: encryptSecret("test-gemini-key"),
+        }),
+      });
+      try {
+        const result = await translateBatch(
+          {
+            sourceLang: "sv",
+            items: [
+              {
+                id: "sameSlug",
+                text: "Våra Boenden!",
+                targetLang: "sv",
+                fieldContext: "slug",
+              },
+              {
+                id: "titleEn",
+                text: "Strandvillan",
+                targetLang: "en",
+                fieldContext: "page-title",
+              },
+              {
+                id: "slugDe",
+                text: "strandvillan",
+                targetLang: "de",
+                fieldContext: "slug",
+              },
+            ],
+          },
+          {
+            fetchFn: async () => {
+              fetchCalls += 1;
+              return jsonResponse({
+                candidates: [
+                  {
+                    content: {
+                      parts: [
+                        {
+                          text: JSON.stringify({
+                            translations: {
+                              titleEn: "Beach Villa",
+                              slugDe: "Strand Villa / Gotland!",
+                            },
+                          }),
+                        },
+                      ],
+                    },
+                  },
+                ],
+              });
+            },
+          }
+        );
+
+        assert.strictEqual(result.success, true);
+        assert.strictEqual(fetchCalls, 1);
+        assert.deepStrictEqual(result.translations, {
+          sameSlug: "vara-boenden",
+          titleEn: "Beach Villa",
+          slugDe: "strand-villa/gotland",
+        });
+      } finally {
+        mock.restore();
+      }
+    });
+
+    it("handleTranslateBatch enforces auth (401/403) and validates request body (400)", async () => {
+      const unauthReq = new NextRequest(
+        "http://localhost:3000/api/cms/translate/batch",
+        {
+          method: "POST",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify({
+            sourceLang: "sv",
+            items: [{ id: "1", text: "Hej", targetLang: "en" }],
+          }),
+        }
+      );
+      assert.strictEqual((await handleTranslateBatch(unauthReq)).status, 401);
+
+      const viewerReq = await createAuthRequest(
+        "http://localhost:3000/api/cms/translate/batch",
+        "POST",
+        "VIEWER",
+        {
+          sourceLang: "sv",
+          items: [{ id: "1", text: "Hej", targetLang: "en" }],
+        }
+      );
+      assert.strictEqual((await handleTranslateBatch(viewerReq)).status, 403);
+
+      const emptyReq = await createAuthRequest(
+        "http://localhost:3000/api/cms/translate/batch",
+        "POST",
+        "EDITOR",
+        { sourceLang: "sv", items: [] }
+      );
+      assert.strictEqual((await handleTranslateBatch(emptyReq)).status, 400);
+
+      const dupReq = await createAuthRequest(
+        "http://localhost:3000/api/cms/translate/batch",
+        "POST",
+        "EDITOR",
+        {
+          sourceLang: "sv",
+          items: [
+            { id: "same", text: "Hej", targetLang: "en" },
+            { id: "same", text: "Värld", targetLang: "de" },
+          ],
+        }
+      );
+      assert.strictEqual((await handleTranslateBatch(dupReq)).status, 400);
+
+      const badContextReq = await createAuthRequest(
+        "http://localhost:3000/api/cms/translate/batch",
+        "POST",
+        "EDITOR",
+        {
+          sourceLang: "sv",
+          items: [
+            {
+              id: "1",
+              text: "Hej",
+              targetLang: "en",
+              fieldContext: "invalid-ctx",
+            },
+          ],
+        }
+      );
+      assert.strictEqual((await handleTranslateBatch(badContextReq)).status, 400);
+
+      const oversizedHintSingle = await createAuthRequest(
+        "http://localhost:3000/api/cms/translate",
+        "POST",
+        "EDITOR",
+        {
+          text: "boenden/strandvillan",
+          sourceLang: "sv",
+          targetLang: "de",
+          format: "plain",
+          fieldContext: "slug",
+          contextHint: "x".repeat(501),
+        }
+      );
+      assert.strictEqual((await handleTranslate(oversizedHintSingle)).status, 400);
+
+      const nonStringHintBatch = await createAuthRequest(
+        "http://localhost:3000/api/cms/translate/batch",
+        "POST",
+        "EDITOR",
+        {
+          sourceLang: "sv",
+          items: [
+            {
+              id: "1",
+              text: "boenden/strandvillan",
+              targetLang: "de",
+              fieldContext: "slug",
+              contextHint: 123,
+            },
+          ],
+        }
+      );
+      assert.strictEqual((await handleTranslateBatch(nonStringHintBatch)).status, 400);
     });
   });
 });
