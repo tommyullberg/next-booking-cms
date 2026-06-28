@@ -2,7 +2,7 @@
 
 import React, { useState, useEffect, useId } from "react";
 import { useTranslations } from "next-intl";
-import { Globe, Languages, Check, Save, Lock, Images, LayoutGrid } from "lucide-react";
+import { Globe, Languages, Check, Save, Lock, Images, LayoutGrid, FileText } from "lucide-react";
 import {
   Badge,
   Button,
@@ -10,6 +10,7 @@ import {
   Checkbox,
   FlagIcon,
   FormField,
+  Input,
   Label,
   NativeSelect,
   SegmentedControl,
@@ -44,6 +45,7 @@ export interface SettingsViewProps {
   defaultLanguage?: SupportedLocale;
   defaultLanguageUrlPrefix?: DefaultLanguageUrlPrefix;
   adminLanguage?: AdminLanguage;
+  titleSuffix?: string;
   gallerySettings?: GallerySettings;
   languageSwitcherSettings?: LanguageSwitcherSettings;
   navigationLanguageSettings?: NavigationLanguageSettings;
@@ -52,6 +54,7 @@ export interface SettingsViewProps {
     defaultLanguage?: SupportedLocale;
     defaultLanguageUrlPrefix?: DefaultLanguageUrlPrefix;
     adminLanguage: AdminLanguage;
+    titleSuffix?: string;
     gallerySettings: GallerySettings;
     languageSwitcherSettings: LanguageSwitcherSettings;
     navigationLanguageSettings: NavigationLanguageSettings;
@@ -63,6 +66,7 @@ export function SettingsView({
   defaultLanguage = DEFAULT_SITE_LANGUAGE,
   defaultLanguageUrlPrefix = DEFAULT_LANGUAGE_URL_PREFIX,
   adminLanguage = "en",
+  titleSuffix = "",
   gallerySettings = DEFAULT_GALLERY_SETTINGS,
   languageSwitcherSettings = DEFAULT_LANGUAGE_SWITCHER_SETTINGS,
   navigationLanguageSettings = DEFAULT_NAVIGATION_LANGUAGE_SETTINGS,
@@ -75,6 +79,11 @@ export function SettingsView({
   const singlePageSwitcherId = useId();
   const showUntranslatedSectionsId = useId();
   const showUntranslatedSubpagesId = useId();
+  const titleSuffixId = useId();
+
+  const [selectedTitleSuffix, setSelectedTitleSuffix] = useState<string>(
+    titleSuffix || ""
+  );
 
   const [selectedDefaultLanguage, setSelectedDefaultLanguage] = useState<SupportedLocale>(
     defaultLanguage || DEFAULT_SITE_LANGUAGE
@@ -137,6 +146,10 @@ export function SettingsView({
   }, [adminLanguage]);
 
   useEffect(() => {
+    setSelectedTitleSuffix(titleSuffix || "");
+  }, [titleSuffix]);
+
+  useEffect(() => {
     if (gallerySettings) {
       setSelectedGallerySettings({
         ...DEFAULT_GALLERY_SETTINGS,
@@ -193,6 +206,7 @@ export function SettingsView({
         defaultLanguage: selectedDefaultLanguage,
         defaultLanguageUrlPrefix: selectedUrlPrefix,
         adminLanguage: selectedAdminLanguage,
+        titleSuffix: selectedTitleSuffix,
         gallerySettings: selectedGallerySettings,
         languageSwitcherSettings: selectedLanguageSwitcherSettings,
         navigationLanguageSettings: selectedNavigationLanguageSettings,
@@ -852,6 +866,55 @@ export function SettingsView({
                 }
               />
             </div>
+          </div>
+        </div>
+      </Card>
+
+      {/* Card: SEO & Page Title Suffix */}
+      <Card variant="admin" className="p-6">
+        <div className="flex items-start gap-3 mb-5 pb-4 border-b border-slate-800/80">
+          <div className="w-9 h-9 rounded-xl bg-sky-500/10 border border-sky-500/20 flex items-center justify-center text-sky-400 shrink-0">
+            <FileText className="cms-icon-md" />
+          </div>
+          <div>
+            <h2 className="text-base font-semibold text-white">
+              {t("seoTitleConfigTitle")}
+            </h2>
+            <p className="mt-0.5 text-xs text-slate-400 leading-relaxed">
+              {t("seoTitleConfigDesc")}
+            </p>
+          </div>
+        </div>
+
+        <div className="space-y-3 max-w-xl">
+          <div className="space-y-1.5">
+            <Label
+              htmlFor={titleSuffixId}
+              variant="admin"
+              className="text-xs font-semibold text-slate-200"
+            >
+              {t("titleSuffixLabel")}
+            </Label>
+            <Input
+              id={titleSuffixId}
+              type="text"
+              variant="admin"
+              size="sm"
+              value={selectedTitleSuffix}
+              onChange={(e) => setSelectedTitleSuffix(e.target.value)}
+              placeholder={t("titleSuffixPlaceholder")}
+              className="font-mono"
+            />
+            <p className="cms-text-meta text-slate-500 leading-relaxed">
+              {t("titleSuffixHelp")}
+            </p>
+          </div>
+
+          <div className="flex flex-wrap items-center gap-2 rounded-lg border border-slate-800/80 bg-slate-950/60 px-3 py-2 text-xs">
+            <span className="text-slate-400">{t("titleSuffixPreview")}:</span>
+            <span className="font-mono text-sky-300">
+              Strandvillan{selectedTitleSuffix}
+            </span>
           </div>
         </div>
       </Card>

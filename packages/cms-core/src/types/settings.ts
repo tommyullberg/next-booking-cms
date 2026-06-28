@@ -154,6 +154,7 @@ export interface CmsSettingsData {
   defaultLanguage?: SupportedLocale;
   defaultLanguageUrlPrefix?: DefaultLanguageUrlPrefix;
   adminLanguage: AdminLanguage;
+  titleSuffix?: string;
   gallerySettings: GallerySettings;
   bookingSettings?: BookingSettings;
   languageSwitcherSettings?: LanguageSwitcherSettings;

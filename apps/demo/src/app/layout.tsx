@@ -1,10 +1,15 @@
-import type { Metadata } from "next";
+import type { Metadata, Viewport } from "next";
+import Script from "next/script";
 import { CMSAuthProvider } from "@next-booking/cms-core";
 import "./globals.css";
 
 export const metadata: Metadata = {
   title: "NextBooking Demo",
   description: "NextBooking CMS Starter Demo",
+};
+
+export const viewport: Viewport = {
+  colorScheme: "light dark",
 };
 
 const themeScript = `
@@ -30,14 +35,13 @@ export default function RootLayout({
 }) {
   return (
     <html lang="en" className="dark" suppressHydrationWarning>
-      <head>
-        <meta name="color-scheme" content="light dark" />
-        <script dangerouslySetInnerHTML={{ __html: themeScript }} />
-      </head>
       <body
         suppressHydrationWarning
         className="min-h-screen bg-background text-foreground antialiased transition-colors duration-200"
       >
+        <Script id="theme-init" strategy="beforeInteractive">
+          {themeScript}
+        </Script>
         <CMSAuthProvider>{children}</CMSAuthProvider>
       </body>
     </html>
