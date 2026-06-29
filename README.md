@@ -16,6 +16,7 @@ Built with Next.js 16, React 19, TypeScript, PostgreSQL 18, Prisma 7, Tailwind C
   <img src="https://img.shields.io/badge/NextAuth-v4-000000?style=flat-square&logo=auth0&logoColor=white" alt="NextAuth v4" />
   <img src="https://img.shields.io/badge/Tiptap-v3-111827?style=flat-square" alt="Tiptap v3" />
   <img src="https://img.shields.io/badge/next--intl-i18n-0EA5E9?style=flat-square" alt="next-intl" />
+  <img src="https://img.shields.io/badge/AI_Integration-Multi--Provider-7C3AED?style=flat-square&logo=googlegemini&logoColor=white" alt="AI Integration Multi-Provider" />
   <img src="https://img.shields.io/badge/Zustand-5-443E38?style=flat-square" alt="Zustand 5" />
   <img src="https://img.shields.io/badge/TanStack_Query-5-FF4154?style=flat-square&logo=reactquery&logoColor=white" alt="TanStack Query 5" />
   <img src="https://img.shields.io/badge/Node.js-24_LTS-5FA04E?style=flat-square&logo=nodedotjs&logoColor=white" alt="Node.js 24 LTS" />
@@ -40,10 +41,11 @@ NextBooking CMS is a modular headless CMS and direct-booking engine built in a N
 
 - **Monorepo multi-site architecture**: Shared engine in `packages/cms-core` powering independent client apps (`apps/demo`, `apps/lullyhill`) with isolated PostgreSQL databases and custom public templates.
 - **Inline bilingual Tiptap CMS**: Click-to-edit text fields (`singleline`, `multiline`, `richtext` with `minimal`/`standard`/`full` toolbar presets), smart internal CMS links resolved dynamically by page ID (including `href`-less link preservation in Tiptap), HTML source editing, DOMPurify sanitization, and side-by-side multi-language editing with swap protection.
-- **AI-assisted translation &amp; smart link localization**: Admin-configured single-provider translation (Google Gemini, OpenAI, Anthropic Claude, DeepL) with AES-256-GCM encrypted API keys, dynamic text-only model discovery with persistent caching, configurable request timeouts, and a Test &amp; Status activity log. Directional editor buttons open a compact target-panel overlay (`Arrows`/`List`, persisted in `localStorage`) with 1–3 adaptive suggestions, honest optional style labels, overwrite confirmation, and retryable 503/429/timeout handling. A deterministic HTML link localizer automatically maps both CMS page-ID smart links and root-relative `/locale/slug` links (preserving query strings and hash fragments) to the matching active target-language page.
+- **AI-assisted translation &amp; smart link localization**: Admin-configured single-provider translation (Google Gemini, OpenAI, Anthropic Claude, DeepL) with AES-256-GCM encrypted API keys, dynamic text-only model discovery with persistent caching, configurable request timeouts, and a Test &amp; Status activity log. Directional editor buttons open a compact target-panel overlay (`Arrows`/`List` with independent `localStorage` persistence for single-line `List` default vs multi-line `Arrows` default) with 1–3 adaptive suggestions, honest optional style labels, overwrite confirmation, and retryable 503/429/timeout handling. Structured admin field translation adds inline AI popovers and single-call batch translation (`POST /api/cms/translate/batch` / `Translate all missing`) across Sections, Pages Create Modal, and Page Editor (Page Title, Link Text with automatic empty-field skip, multi-level URL Slugs preserving `/` hierarchies and proper nouns via `contextHint` and `cleanSlugInput`, and SEO Meta Title/Description). A deterministic HTML link localizer automatically maps both CMS page-ID smart links and root-relative `/locale/slug` links (preserving query strings and hash fragments) to the matching active target-language page.
+- **Site-wide SEO metadata**: Admin-configurable global `titleSuffix` in CMS Settings (with live preview and Page Editor `Auto-suffix` indicator) wired into dynamic Next.js `generateMetadata` (`<title>` and `<meta name="description">`) across all public routes via `buildCmsPageMetadata()`.
 - **Public visitor i18n &amp; multilingual navigation**: Isolated visitor-side translation layer (`packages/cms-core/src/i18n/public/messages/*.json` covering `sv`, `en`, `de`, `fi`, `no`, `da` with automated parity tests) mounted via `PublicIntlProvider` inside `CMSPageProvider` so `InlineEditor` keeps the admin's language while visitor calendars, search forms, `DatePicker`, gallery lightbox, theme toggles, and booking unit badges follow the active page locale. Paired with localized top/mobile menus and footers (admin-configurable visibility/fallback for untranslated sections and subpages) and the compact Globe + code language switcher (`SV ▾`, with adaptive mobile label tiers).
 - **Direct booking engine &amp; iCal calendar sync**: Flexible-date availability search (`± 2 days`), seasonal pricing matrices, optional add-ons, interactive unit availability calendars with split turnover half-days, external iCal calendar import (including one-way OTA feeds such as Booking.com), and `.ics` feed export.
-- **Security &amp; RBAC**: NextAuth v4 authentication with role-based access control (`SUPERADMIN`, `ADMIN`, `EDITOR`), centralized admin route middleware, AES-256-GCM secret encryption for admin-stored provider keys, server-authoritative language validation, API-level input validation, and 243 unit tests across 55 suites.
+- **Security &amp; RBAC**: NextAuth v4 authentication with role-based access control (`SUPERADMIN`, `ADMIN`, `EDITOR`), centralized admin route middleware, AES-256-GCM secret encryption for admin-stored provider keys, server-authoritative language validation, API-level input validation, and 263 unit tests across 62 suites.
 
 </details>
 
@@ -66,6 +68,27 @@ NextBooking CMS is a modular headless CMS and direct-booking engine built in a N
 
 <details>
 <summary><strong>Architecture &amp; Documentation</strong></summary>
+
+<br />
+
+<img src="docs/diagrams/system-architecture.png" alt="NextBooking CMS System and Monorepo Architecture" width="100%" />
+
+<table>
+  <tr>
+    <td width="50%" valign="top">
+      <a href="docs/api-and-security.md">
+        <img src="docs/diagrams/security-rbac-flow.png" alt="Authentication, RBAC and Defense-in-Depth Security Flow" width="100%" />
+      </a>
+      <p align="center"><sub><strong>Auth, RBAC &amp; Security</strong> &mdash; NextAuth v4 JWT flow, 4-tier role matrix, AES-256-GCM secret storage, and fail-closed guards</sub></p>
+    </td>
+    <td width="50%" valign="top">
+      <a href="docs/api-and-security.md">
+        <img src="docs/diagrams/api-architecture.png" alt="Unified CMS API Architecture" width="100%" />
+      </a>
+      <p align="center"><sub><strong>Unified API Surface</strong> &mdash; Catch-all <code>/api/cms/[...slug]</code> router across 5 domains with verified access tiers</sub></p>
+    </td>
+  </tr>
+</table>
 
 <br />
 
@@ -92,6 +115,7 @@ next-booking-cms/
 ### Technical Guides
 
 - [Architecture](./docs/architecture.md)
+- [API &amp; Security](./docs/api-and-security.md)
 - [CMS Engine](./docs/cms-engine.md)
 - [Booking &amp; iCal](./docs/booking-ical.md)
 - [Database](./docs/database.md)
@@ -121,10 +145,11 @@ By default, `apps/demo` runs on `http://localhost:3000` and `apps/lullyhill` run
 
 <br />
 
-Work in progress. Core CMS architecture, inline bilingual Tiptap editing, AI-assisted translation with smart link localization, 6-language public visitor i18n, multilingual public navigation and visitor language switcher, public demo templates, the booking/iCal engine, and 243 unit tests (55 suites) are in place.
+Work in progress. Core CMS architecture, inline bilingual Tiptap editing, AI-assisted translation with structured admin batch translation and smart link localization, site-wide `titleSuffix` metadata, 6-language public visitor i18n, multilingual public navigation and visitor language switcher, public demo templates, the booking/iCal engine, and 263 unit tests (62 suites) are in place.
 
 Upcoming work covers:
 
+- Dedicated SEO &amp; social metadata track (canonical permalinks, multilingual `hreflang`, OpenGraph/Facebook/Instagram/Twitter share images, per-page `robots`, dynamic `sitemap.xml` / `robots.txt`, and JSON-LD structured data).
 - iCal synchronization hardening and conflict reporting refinements.
 - Production readiness checks (containerization, object storage, transactional email, and dependency/security updates).
 
