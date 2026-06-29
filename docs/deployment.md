@@ -51,29 +51,30 @@ In serverless architectures, an intermediary transaction pooler such as PgBounce
 In production environments, configure `STORAGE_PROVIDER="s3"`:
 
 - Use AWS S3, Cloudflare R2, or Google Cloud Storage via S3-compatible APIs.
-- Attach an edge CDN domain (e.g. `media.lullyhill.se`) for cached, low-latency image delivery.
+- Attach an edge CDN domain (e.g. `media.example.com`) for cached, low-latency image delivery.
 - Ensure CORS rules allow `GET` requests from your production domains and `PUT` requests for pre-signed or authenticated uploads.
 
 ## Production Environment Variables Checklist
 
 Ensure the following variables are configured in production:
 
-| Variable               | Description                               | Example                                                           |
-| ---------------------- | ----------------------------------------- | ----------------------------------------------------------------- |
-| `DATABASE_URL`         | PostgreSQL connection string with SSL     | `postgresql://user:pass@db.provider.com:5432/cms?sslmode=require` |
-| `NEXTAUTH_SECRET`      | 32+ character random cryptographic secret | `openssl rand -base64 32`                                         |
-| `NEXTAUTH_URL`         | Canonical production URL                  | `https://lullyhill.se`                                            |
-| `STORAGE_PROVIDER`     | Active storage adapter (`s3` recommended) | `s3`                                                              |
-| `MINIO_ENDPOINT`       | Endpoint for S3-compatible cloud storage  | `https://s3.eu-north-1.amazonaws.com`                             |
-| `MINIO_ACCESS_KEY`     | Storage Access Key                        | `AKIAIOSFODNN7EXAMPLE`                                            |
-| `MINIO_SECRET_KEY`     | Storage Secret Key                        | `wJalrXUtnFEMI/K7MDENG/bPxRfiCYEXAMPLEKEY`                        |
-| `MINIO_BUCKET`         | Production bucket name                    | `lullyhill-production-media`                                      |
-| `GEMINI_API_KEY`       | Google Gemini API key for translation     | `AIzaSy...`                                                       |
-| `RESEND_API_KEY`       | Transactional email provider key          | `re_123456789`                                                    |
-| `SUPERADMIN_EMAIL`     | Initial root SuperAdmin account email     | `admin@customerdomain.com`                                        |
-| `SUPERADMIN_PASSWORD`  | Initial root SuperAdmin secure password   | `StrongSecretPassword123!`                                        |
-| `SUPERADMIN_FIRSTNAME` | Initial root SuperAdmin first name        | `Admin`                                                           |
-| `SUPERADMIN_LASTNAME`  | Initial root SuperAdmin last name         | `User`                                                            |
+| Variable               | Description                                                                   | Example                                                                             |
+| ---------------------- | ----------------------------------------------------------------------------- | ----------------------------------------------------------------------------------- |
+| `DATABASE_URL`         | PostgreSQL connection string with SSL                                         | `postgresql://<db-user>:<db-password>@<db-host>:5432/nextbooking_<tenant>?sslmode=require` |
+| `NEXTAUTH_SECRET`      | 32+ character random cryptographic secret                                     | `<generate-with-openssl-rand-base64-32>`                                            |
+| `CMS_ENCRYPTION_KEY`   | 32+ character secret for AES-256-GCM AI key encryption                        | `<generate-with-openssl-rand-base64-32>`                                            |
+| `NEXTAUTH_URL`         | Canonical production URL                                                      | `https://example.com`                                                               |
+| `STORAGE_PROVIDER`     | Active storage adapter (`s3` recommended)                                     | `s3`                                                                                |
+| `MINIO_ENDPOINT`       | Endpoint for S3-compatible cloud storage                                      | `https://s3.<region>.amazonaws.com`                                                 |
+| `MINIO_ACCESS_KEY`     | Storage Access Key                                                            | `<your-s3-access-key>`                                                              |
+| `MINIO_SECRET_KEY`     | Storage Secret Key                                                            | `<your-s3-secret-key>`                                                              |
+| `MINIO_BUCKET`         | Production bucket name                                                        | `nextbooking-production-media`                                                      |
+| `GEMINI_API_KEY`       | Optional env fallback for AI translation (or configure in Admin Settings)     | `<your-gemini-api-key>`                                                             |
+| `RESEND_API_KEY`       | Transactional email provider key                                              | `<your-resend-api-key>`                                                             |
+| `SUPERADMIN_EMAIL`     | Initial root SuperAdmin account email                                         | `admin@example.com`                                                                 |
+| `SUPERADMIN_PASSWORD`  | Initial root SuperAdmin secure password                                       | `<strong-generated-password>`                                                       |
+| `SUPERADMIN_FIRSTNAME` | Initial root SuperAdmin first name                                            | `Admin`                                                                             |
+| `SUPERADMIN_LASTNAME`  | Initial root SuperAdmin last name                                             | `User`                                                                              |
 
 ## Initial SuperAdmin Provisioning & Customer Setup
 
@@ -86,8 +87,8 @@ npx prisma migrate deploy --schema=packages/cms-core/prisma/schema.prisma
 # Seed initial SuperAdmin account with bcrypt password hashing and root startsida
 npm run db:seed --workspace=@next-booking/cms-core
 
-# Optional: Seed customer/tenant-specific booking units and landlords (e.g. for Lullyhill)
-DATABASE_URL="postgresql://user:pass@db.provider.com:5432/cms?sslmode=require" npx tsx apps/lullyhill/seeds/seed-booking.ts
+# Optional: Seed customer/tenant-specific booking units and landlords
+DATABASE_URL="postgresql://<db-user>:<db-password>@<db-host>:5432/nextbooking_<tenant>?sslmode=require" npx tsx apps/<tenant>/seeds/seed-booking.ts
 ```
 
 ### Accessing the Administrative Interface
