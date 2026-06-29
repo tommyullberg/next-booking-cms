@@ -193,7 +193,46 @@ export function AdminApp({
         ...DEFAULT_NAVIGATION_LANGUAGE_SETTINGS,
       }
     );
+  const [titleSuffix, setTitleSuffix] = useState<string>(
+    initialSettings?.titleSuffix || ""
+  );
+  const [aiTranslationEnabled, setAiTranslationEnabled] = useState<boolean>(
+    Boolean(
+      initialSettings?.aiTranslation?.enabled &&
+        initialSettings?.aiTranslation?.configured
+    )
+  );
   const [editingPage, setEditingPage] = useState<PageEditorData | null>(null);
+
+  // Refresh AI translation availability whenever navigating into content editing views
+  // so changes made inside Settings take effect immediately without reloading the page.
+  useEffect(() => {
+    if (
+      currentTab !== "pages" &&
+      currentTab !== "page-editor" &&
+      currentTab !== "sections"
+    ) {
+      return;
+    }
+    let cancelled = false;
+    fetch("/api/cms/settings")
+      .then((res) => (res.ok ? res.json() : null))
+      .then((data) => {
+        if (!cancelled && data) {
+          setAiTranslationEnabled(
+            Boolean(
+              data?.aiTranslation?.enabled && data?.aiTranslation?.configured
+            )
+          );
+        }
+      })
+      .catch(() => {
+        // Keep last known value if offline
+      });
+    return () => {
+      cancelled = true;
+    };
+  }, [currentTab]);
 
   useEffect(() => {
     if (isOverlay && initialPages.length === 0) {
@@ -257,6 +296,17 @@ export function AdminApp({
                   data.settings.navigationLanguageSettings
                 );
               }
+              if (typeof data.settings.titleSuffix === "string") {
+                setTitleSuffix(data.settings.titleSuffix);
+              }
+              if (data.settings.aiTranslation) {
+                setAiTranslationEnabled(
+                  Boolean(
+                    data.settings.aiTranslation.enabled &&
+                      data.settings.aiTranslation.configured
+                  )
+                );
+              }
             }
           }
         })
@@ -292,6 +342,16 @@ export function AdminApp({
             }
             if (data.navigationLanguageSettings) {
               setNavigationLanguageSettings(data.navigationLanguageSettings);
+            }
+            if (typeof data.titleSuffix === "string") {
+              setTitleSuffix(data.titleSuffix);
+            }
+            if (data.aiTranslation) {
+              setAiTranslationEnabled(
+                Boolean(
+                  data.aiTranslation.enabled && data.aiTranslation.configured
+                )
+              );
             }
           }
         })
@@ -352,7 +412,7 @@ export function AdminApp({
 
   const handleEditPage = async (pageId: number | string) => {
     try {
-      const res = await fetch(`/api/cms/pages/${pageId}`);
+      const res = await fetch(`/api/cms/pages/${pageId}`, { cache: "no-store" });
       if (res.ok) {
         const fullPage = await res.json();
         setEditingPage(fullPage);
@@ -392,16 +452,46 @@ export function AdminApp({
       }
     }
 
+    const updatedActiveLanguages = Array.isArray(savedPage?.active_languages)
+      ? savedPage.active_languages
+      : Array.isArray(data.activeLanguages)
+        ? data.activeLanguages
+        : undefined;
+
+    const updatedTranslations = Array.isArray(savedPage?.translations)
+      ? savedPage.translations
+      : Array.isArray(data.translations)
+        ? data.translations.map((t: any) => ({
+            locale: t.locale,
+            page_title: t.pageTitle,
+            link_description: t.linkDescription,
+            meta_title: t.metaTitle,
+            meta_description: t.metaDescription,
+            slug: t.slug,
+          }))
+        : undefined;
+
     setPages((prev) =>
       prev.map((p) =>
         String(p.id) === String(data.id)
           ? {
               ...p,
-              page_title: data.pageTitle,
-              slug: data.slug,
-              template_name: data.templateName || p.template_name,
-              status: data.status,
-              section: sections.find((s) => s.id === data.sectionId) || null,
+              page_title: savedPage?.page_title ?? data.pageTitle,
+              slug: savedPage?.slug ?? data.slug,
+              slug_mode: savedPage?.slug_mode ?? data.slugMode ?? p.slug_mode,
+              template_name:
+                savedPage?.template_name ?? data.templateName ?? p.template_name,
+              status: savedPage?.status ?? data.status,
+              section:
+                savedPage?.section ??
+                sections.find((s) => s.id === data.sectionId) ??
+                null,
+              ...(updatedActiveLanguages
+                ? { active_languages: updatedActiveLanguages }
+                : {}),
+              ...(updatedTranslations
+                ? { translations: updatedTranslations }
+                : {}),
             }
           : p
       )
@@ -411,14 +501,36 @@ export function AdminApp({
         ? {
             ...prev,
             ...(savedPage ? { categories: savedPage.categories } : {}),
-            page_title: data.pageTitle,
+            page_title: savedPage?.page_title ?? data.pageTitle,
+            link_description:
+              savedPage?.link_description ??
+              data.linkDescription ??
+              prev.link_description,
+            meta_title:
+              savedPage?.meta_title ?? data.metaTitle ?? prev.meta_title,
+            meta_description:
+              savedPage?.meta_description ??
+              data.metaDescription ??
+              prev.meta_description,
             menu_title: data.menuTitle,
-            slug: data.slug,
-            template_name: data.templateName || prev.template_name,
-            section_id: data.sectionId || null,
-            status: data.status,
-            publication_start: data.publicationStart,
-            publication_end: data.publicationEnd,
+            slug: savedPage?.slug ?? data.slug,
+            slug_mode: savedPage?.slug_mode ?? data.slugMode ?? prev.slug_mode,
+            template_name:
+              savedPage?.template_name ??
+              data.templateName ??
+              prev.template_name,
+            section_id: savedPage?.section_id ?? data.sectionId ?? null,
+            status: savedPage?.status ?? data.status,
+            publication_start:
+              savedPage?.publication_start ?? data.publicationStart,
+            publication_end:
+              savedPage?.publication_end ?? data.publicationEnd,
+            ...(updatedActiveLanguages
+              ? { active_languages: updatedActiveLanguages }
+              : {}),
+            ...(updatedTranslations
+              ? { translations: updatedTranslations }
+              : {}),
             modified_date: new Date(),
           }
         : prev
@@ -895,6 +1007,9 @@ export function AdminApp({
             sections={sections}
             availableTemplates={availableTemplates}
             activeLanguages={activeLanguages}
+            defaultLanguage={defaultLanguage}
+            adminLanguage={adminLanguage}
+            aiTranslationEnabled={aiTranslationEnabled}
             onEditPage={handleEditPage}
             onCreatePage={handleCreatePageInternal}
             onDeletePage={handleDeletePageInternal}
@@ -912,6 +1027,8 @@ export function AdminApp({
             defaultLanguage={defaultLanguage}
             defaultLanguageUrlPrefix={defaultLanguageUrlPrefix}
             adminLanguage={adminLanguage}
+            titleSuffix={titleSuffix}
+            aiTranslationEnabled={aiTranslationEnabled}
             initialFieldLayouts={initialFieldLayouts}
             availableTemplates={availableTemplates}
             onBack={() => setCurrentTab("pages")}
@@ -924,6 +1041,8 @@ export function AdminApp({
             sections={sections}
             pages={pages}
             activeLanguages={activeLanguages}
+            adminLanguage={adminLanguage}
+            aiTranslationEnabled={aiTranslationEnabled}
             onSaveSection={handleSaveSectionInternal}
             onCreateSection={handleCreateSectionInternal}
             onDeleteSection={handleDeleteSectionInternal}
@@ -1084,6 +1203,7 @@ export function AdminApp({
             defaultLanguage={defaultLanguage}
             defaultLanguageUrlPrefix={defaultLanguageUrlPrefix}
             adminLanguage={adminLanguage}
+            titleSuffix={titleSuffix}
             gallerySettings={gallerySettings}
             languageSwitcherSettings={languageSwitcherSettings}
             navigationLanguageSettings={navigationLanguageSettings}
@@ -1094,6 +1214,9 @@ export function AdminApp({
               }
               if (newSettings.defaultLanguageUrlPrefix) {
                 setDefaultLanguageUrlPrefix(newSettings.defaultLanguageUrlPrefix);
+              }
+              if (typeof newSettings.titleSuffix === "string") {
+                setTitleSuffix(newSettings.titleSuffix);
               }
               if (newSettings.adminLanguage) {
                 setAdminLanguage(newSettings.adminLanguage);
@@ -1141,6 +1264,9 @@ export function AdminApp({
                   }
                   if (saved.navigationLanguageSettings) {
                     setNavigationLanguageSettings(saved.navigationLanguageSettings);
+                  }
+                  if (typeof saved.titleSuffix === "string") {
+                    setTitleSuffix(saved.titleSuffix);
                   }
                 }
                 if (newSettings.adminLanguage) {

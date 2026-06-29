@@ -23,6 +23,13 @@ import {
 } from "../types";
 import { getLanguageGridClass } from "../utils";
 import { FieldLayoutToggle } from "./field-layout-toggle";
+import { cleanSlugInput, validateSlugInput } from "@cms/utils/slug";
+import {
+  AiFieldSuggestionsPopover,
+  AiFieldTranslateButton,
+  AiTranslateMissingButton,
+  type StructuredFieldTranslator,
+} from "../../../components/ai-field-translator";
 
 export interface SlugEditorProps {
   pageId: number | string;
@@ -43,6 +50,15 @@ export interface SlugEditorProps {
   onSeparateSlugBlur: (locale: string) => void;
   slugErrors: Record<string, string>;
   slugValidation: { isValid: boolean; error: string | null };
+  primaryTitle?: string;
+  slugContextHint?: string;
+  existingPages?: Array<{
+    id: number | string;
+    slug: string;
+    page_title?: string;
+  }>;
+  aiEnabled?: boolean;
+  translator?: StructuredFieldTranslator;
 }
 
 export function SlugEditor({
@@ -64,8 +80,16 @@ export function SlugEditor({
   onSeparateSlugBlur,
   slugErrors,
   slugValidation,
+  primaryTitle = "",
+  slugContextHint,
+  existingPages = [],
+  aiEnabled = false,
+  translator,
 }: SlugEditorProps) {
   const t = useTranslations("pageEditor");
+  const secondaryLocales = pageActiveLanguages.filter((l) => l !== defaultLanguage);
+  const slugSourceText =
+    (separateSlugs[defaultLanguage] || "").trim() || primaryTitle.trim();
 
   return (
     <div className='space-y-3 pt-2 border-t border-slate-800/80'>
@@ -144,14 +168,46 @@ export function SlugEditor({
             <Label className='block text-xs font-medium text-slate-200'>
               {t("urlSlug")}
             </Label>
-            {pageActiveLanguages.length >= 2 && (
-              <FieldLayoutToggle
-                field='urlSlug'
-                value={fieldLayouts.urlSlug}
-                onChange={(mode) => onLayoutChange("urlSlug", mode)}
-                adminLanguage={adminLanguage}
-              />
-            )}
+            <div className='flex items-center gap-2.5 flex-wrap justify-end'>
+              {translator && secondaryLocales.length > 0 && (
+                <AiTranslateMissingButton
+                  aiEnabled={aiEnabled}
+                  sourceEmpty={!slugSourceText}
+                  hasMissingTargets={secondaryLocales.some(
+                    (loc) => !(separateSlugs[loc] || "").trim()
+                  )}
+                  sourceLang={defaultLanguage}
+                  adminLanguage={adminLanguage}
+                  isLoading={translator.batchLoadingGroup === "url-slug"}
+                  onClick={() =>
+                    translator.translateMissing({
+                      groupKey: "url-slug",
+                      sourceText: slugSourceText,
+                      sourceLang: defaultLanguage,
+                      targetLocales: secondaryLocales,
+                      fieldContext: "slug",
+                      contextHint: slugContextHint,
+                      isEmpty: (loc) => !(separateSlugs[loc] || "").trim(),
+                      validateValue: (_loc, val) =>
+                        validateSlugInput(val, {
+                          currentPageId: pageId,
+                          existingPages,
+                        }),
+                      onApply: (loc, val) =>
+                        onSeparateSlugChange(loc, cleanSlugInput(val, false)),
+                    })
+                  }
+                />
+              )}
+              {pageActiveLanguages.length >= 2 && (
+                <FieldLayoutToggle
+                  field='urlSlug'
+                  value={fieldLayouts.urlSlug}
+                  onChange={(mode) => onLayoutChange("urlSlug", mode)}
+                  adminLanguage={adminLanguage}
+                />
+              )}
+            </div>
           </div>
 
           <div
@@ -170,6 +226,8 @@ export function SlugEditor({
                   : `/${loc}/`;
               const currentVal = separateSlugs[loc] || "";
               const err = slugErrors[loc];
+              const isSecondary = loc !== defaultLanguage;
+              const aiKey = `page:slug:${loc}`;
 
               return (
                 <div key={loc} className='space-y-1'>
@@ -196,16 +254,77 @@ export function SlugEditor({
                       }
                       onBlur={() => onSeparateSlugBlur(loc)}
                       placeholder={String(pageId)}
-                      className='h-auto border-0 bg-transparent px-3.5 py-2 text-xs text-white font-mono placeholder:text-slate-500 focus-visible:ring-0 focus-visible:ring-offset-0'
+                      className='h-auto flex-1 min-w-0 border-0 bg-transparent px-3.5 py-2 text-xs text-white font-mono placeholder:text-slate-500 focus-visible:ring-0 focus-visible:ring-offset-0'
                     />
+                    {translator && isSecondary && (
+                      <AiFieldTranslateButton
+                        aiEnabled={aiEnabled}
+                        sourceEmpty={!slugSourceText}
+                        sourceLang={defaultLanguage}
+                        targetLang={loc}
+                        adminLanguage={adminLanguage}
+                        fieldLabel={meta.label}
+                        isLoading={translator.loadingKey === aiKey}
+                        isActive={translator.popover?.key === aiKey}
+                        onClick={() => {
+                          if (translator.popover?.key === aiKey) {
+                            translator.dismissPopover();
+                            return;
+                          }
+                          translator.translateSingle({
+                            key: aiKey,
+                            text: slugSourceText,
+                            sourceLang: defaultLanguage,
+                            targetLang: loc,
+                            fieldContext: "slug",
+                            contextHint: slugContextHint,
+                          });
+                        }}
+                      />
+                    )}
                   </div>
                   {err && (
                     <p className='text-[11px] text-red-400 pl-1'>{err}</p>
+                  )}
+                  {translator && isSecondary && (
+                    <AiFieldSuggestionsPopover
+                      popover={translator.popover}
+                      errorState={translator.errorState}
+                      fieldKey={aiKey}
+                      adminLanguage={adminLanguage}
+                      multiline={false}
+                      isSlug={true}
+                      hasExistingValue={currentVal.trim().length > 0}
+                      validateValue={(val) =>
+                        validateSlugInput(val, {
+                          currentPageId: pageId,
+                          existingPages,
+                        })
+                      }
+                      onApply={(val) => {
+                        onSeparateSlugChange(loc, cleanSlugInput(val, false));
+                        translator.dismissPopover();
+                      }}
+                      onDismiss={translator.dismissPopover}
+                      onRetry={(payload) => translator.translateSingle(payload)}
+                    />
                   )}
                 </div>
               );
             })}
           </div>
+          {translator?.batchFeedback["url-slug"] && (
+            <p
+              className={cn(
+                "text-[11px]",
+                translator.batchFeedback["url-slug"].type === "error"
+                  ? "text-rose-400"
+                  : "text-emerald-400"
+              )}
+            >
+              {translator.batchFeedback["url-slug"].message}
+            </p>
+          )}
         </div>
       )}
     </div>

@@ -2,6 +2,8 @@
 
 NextBooking CMS is structured as a modern TypeScript monorepo powered by Turborepo and npm workspaces. The architecture decouples shared business logic, administrative dashboards, and CMS components into a unified core package (`packages/cms-core`), while individual tenant websites operate as autonomous Next.js App Router applications under `apps/`.
 
+![NextBooking CMS System & Monorepo Architecture](./diagrams/system-architecture.png)
+
 ## Monorepo Directory Layout
 
 ```text
@@ -84,3 +86,5 @@ The platform enforces database-level and application-level isolation:
 - **Database-Per-Customer Isolation**: Each customer deployment targets its own dedicated PostgreSQL schema or database instance (configured via `DATABASE_URL`), ensuring zero cross-tenant data contamination or shared state.
 - **Role-Based Access Control (RBAC)**: Accounts are assigned roles (`SUPERADMIN`, `ADMIN`, `EDITOR`). System privileges enforce that regular `ADMIN` accounts cannot modify or delete `SUPERADMIN` credentials.
 - **Initial Account Seeding**: SuperAdmin accounts are provisioned via environment variables (`SUPERADMIN_EMAIL`, `SUPERADMIN_PASSWORD`, `SUPERADMIN_FIRSTNAME`, `SUPERADMIN_LASTNAME`) using idempotent Prisma upserts.
+
+For the complete REST API endpoint catalog, NextAuth session flow, encryption details, and defense-in-depth controls, see [API & Security Architecture](./api-and-security.md).

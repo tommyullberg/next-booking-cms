@@ -9,6 +9,7 @@ import {
   AiTranslationProvider,
   TranslationCandidate,
 } from "@cms/ai/types";
+import { TextFieldVariant } from "@cms/components/rich-text/types";
 
 export interface TranslationCandidatesPanelProps {
   directionLabel: string;
@@ -17,6 +18,7 @@ export interface TranslationCandidatesPanelProps {
   model?: string;
   candidates: TranslationCandidate[];
   format: "plain" | "richtext";
+  variant?: TextFieldVariant;
   pageLinkMap?: PageLinkMap;
   isSvAdmin: boolean;
   onApply: (candidate: TranslationCandidate) => void;
@@ -25,37 +27,61 @@ export interface TranslationCandidatesPanelProps {
 }
 
 export const CANDIDATES_VIEW_MODE_STORAGE_KEY = "cms_ai_candidates_view_mode";
+export const CANDIDATES_SINGLELINE_VIEW_MODE_STORAGE_KEY =
+  "cms_ai_candidates_view_mode_singleline";
 
 export type OverlayViewMode = "arrows" | "list";
 
+function resolveCandidatesViewModeStorageKey(
+  variant?: TextFieldVariant
+): string {
+  return variant === "singleline"
+    ? CANDIDATES_SINGLELINE_VIEW_MODE_STORAGE_KEY
+    : CANDIDATES_VIEW_MODE_STORAGE_KEY;
+}
+
+function getDefaultCandidatesViewMode(
+  variant?: TextFieldVariant
+): OverlayViewMode {
+  return variant === "singleline" ? "list" : "arrows";
+}
+
 /**
  * Reads the persisted candidates overlay view mode safely for SSR environments.
- * Defaults to "arrows" when no valid preference has been saved yet.
+ * Defaults to "list" for singleline fields and "arrows" for multiline/richtext.
  */
-export function readStoredCandidatesViewMode(): OverlayViewMode {
+export function readStoredCandidatesViewMode(
+  variant?: TextFieldVariant
+): OverlayViewMode {
+  const defaultMode = getDefaultCandidatesViewMode(variant);
   if (typeof window === "undefined") {
-    return "arrows";
+    return defaultMode;
   }
   try {
-    const stored = window.localStorage.getItem(CANDIDATES_VIEW_MODE_STORAGE_KEY);
+    const key = resolveCandidatesViewModeStorageKey(variant);
+    const stored = window.localStorage.getItem(key);
     if (stored === "list" || stored === "arrows") {
       return stored;
     }
   } catch {
     // Ignore storage access errors (e.g. private browsing restrictions).
   }
-  return "arrows";
+  return defaultMode;
 }
 
 /**
  * Persists the editor's preferred candidates overlay view mode in localStorage.
  */
-export function writeStoredCandidatesViewMode(mode: OverlayViewMode): void {
+export function writeStoredCandidatesViewMode(
+  mode: OverlayViewMode,
+  variant?: TextFieldVariant
+): void {
   if (typeof window === "undefined") {
     return;
   }
   try {
-    window.localStorage.setItem(CANDIDATES_VIEW_MODE_STORAGE_KEY, mode);
+    const key = resolveCandidatesViewModeStorageKey(variant);
+    window.localStorage.setItem(key, mode);
   } catch {
     // Ignore storage quota or access errors.
   }
@@ -116,22 +142,25 @@ export function TranslationCandidatesPanel({
   model,
   candidates,
   format,
+  variant,
   pageLinkMap,
   isSvAdmin,
   onApply,
   onDismiss,
   disabled = false,
 }: TranslationCandidatesPanelProps) {
-  const [viewMode, setViewMode] = useState<OverlayViewMode>("arrows");
+  const [viewMode, setViewMode] = useState<OverlayViewMode>(() =>
+    getDefaultCandidatesViewMode(variant)
+  );
   const [activeIndex, setActiveIndex] = useState<number>(0);
 
   useEffect(() => {
-    setViewMode(readStoredCandidatesViewMode());
-  }, []);
+    setViewMode(readStoredCandidatesViewMode(variant));
+  }, [variant]);
 
   const handleSelectViewMode = (mode: OverlayViewMode) => {
     setViewMode(mode);
-    writeStoredCandidatesViewMode(mode);
+    writeStoredCandidatesViewMode(mode, variant);
   };
 
   if (candidates.length === 0) {

@@ -771,6 +771,7 @@ export function TextEditModal({
                   model={pendingCandidates.model}
                   candidates={pendingCandidates.candidates}
                   format={translationFormat}
+                  variant={fieldVariant}
                   pageLinkMap={pageLinkMap}
                   isSvAdmin={isSvAdmin}
                   onApply={handleApplyCandidate}
@@ -854,6 +855,7 @@ export function TextEditModal({
                     model={pendingCandidates.model}
                     candidates={pendingCandidates.candidates}
                     format={translationFormat}
+                    variant={fieldVariant}
                     pageLinkMap={pageLinkMap}
                     isSvAdmin={isSvAdmin}
                     onApply={handleApplyCandidate}

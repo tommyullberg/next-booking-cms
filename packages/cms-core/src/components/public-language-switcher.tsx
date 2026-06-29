@@ -307,7 +307,10 @@ export function PublicLanguageSwitcher({
           {model.mobileHeading}
         </span>
 
-        <div className="flex flex-wrap items-center gap-1.5">
+        <div
+          translate="no"
+          className="notranslate flex flex-wrap items-center gap-1.5"
+        >
           {model.options.map((opt) => {
             const labelText = formatMobileLanguageLabel(opt, labelMode);
             const accessibleLabel = opt.tooltip || opt.nativeName;
@@ -316,10 +319,11 @@ export function PublicLanguageSwitcher({
               return (
                 <span
                   key={opt.locale}
+                  translate="no"
                   title={model.singleOptionTooltip || accessibleLabel}
                   aria-label={model.singleOptionTooltip || accessibleLabel}
                   className={cn(
-                    "inline-flex items-center gap-1.5 rounded-lg border border-sky-600/40 bg-sky-500/10 text-xs font-semibold text-sky-900 dark:border-sky-500/40 dark:bg-sky-500/15 dark:text-sky-200",
+                    "notranslate inline-flex items-center gap-1.5 rounded-lg border border-sky-600/40 bg-sky-500/10 text-xs font-semibold text-sky-900 dark:border-sky-500/40 dark:bg-sky-500/15 dark:text-sky-200",
                     padClass
                   )}
                 >
@@ -333,12 +337,13 @@ export function PublicLanguageSwitcher({
               <Link
                 key={opt.locale}
                 href={opt.href}
+                translate="no"
                 title={accessibleLabel}
                 aria-label={accessibleLabel}
                 aria-current={opt.isCurrent ? "true" : undefined}
                 onClick={() => onNavigate?.()}
                 className={cn(
-                  "inline-flex items-center gap-1.5 rounded-lg border text-xs transition",
+                  "notranslate inline-flex items-center gap-1.5 rounded-lg border text-xs transition",
                   padClass,
                   opt.isCurrent
                     ? "border-sky-600/50 bg-sky-500/15 font-semibold text-sky-950 dark:border-sky-500/60 dark:bg-sky-500/20 dark:text-sky-100"
@@ -364,7 +369,7 @@ export function PublicLanguageSwitcher({
   // Variant: "dropdown" (Alt 1 compact Globe + language code)
   if (model.isSingleOption) {
     return (
-      <div className={cn("relative", className)}>
+      <div className={cn("relative notranslate", className)} translate="no">
         <span
           title={model.singleOptionTooltip}
           aria-label={model.singleOptionTooltip}
@@ -378,14 +383,15 @@ export function PublicLanguageSwitcher({
   }
 
   return (
-    <div ref={containerRef} className={cn("relative", className)}>
+    <div ref={containerRef} translate="no" className={cn("relative notranslate", className)}>
       <button
         type="button"
         onClick={() => setIsOpen((prev) => !prev)}
         aria-expanded={isOpen}
         aria-haspopup="menu"
+        translate="no"
         aria-label={`${model.ariaLabel}: ${model.currentOption.nativeName}`}
-        className="inline-flex items-center gap-1.5 rounded-xl border border-neutral-300 dark:border-slate-700 bg-neutral-50 dark:bg-slate-900 px-2.5 py-1.5 text-xs font-semibold text-foreground shadow-xs hover:bg-white dark:hover:bg-slate-800 transition cursor-pointer"
+        className="notranslate inline-flex items-center gap-1.5 rounded-xl border border-neutral-300 dark:border-slate-700 bg-neutral-50 dark:bg-slate-900 px-2.5 py-1.5 text-xs font-semibold text-foreground shadow-xs hover:bg-white dark:hover:bg-slate-800 transition cursor-pointer"
       >
         <Globe className="w-3.5 h-3.5 opacity-75 shrink-0" />
         <span>{model.currentOption.shortLabel}</span>
@@ -400,8 +406,9 @@ export function PublicLanguageSwitcher({
       {isOpen && (
         <div
           role="menu"
+          translate="no"
           aria-label={model.ariaLabel}
-          className="absolute right-0 top-full mt-1.5 z-50 min-w-[196px] rounded-xl border border-neutral-300 dark:border-slate-700 bg-white dark:bg-slate-900 p-1.5 shadow-xl"
+          className="notranslate absolute right-0 top-full mt-1.5 z-50 min-w-[196px] rounded-xl border border-neutral-300 dark:border-slate-700 bg-white dark:bg-slate-900 p-1.5 shadow-xl"
         >
           {model.options.map((opt) => (
             <Link

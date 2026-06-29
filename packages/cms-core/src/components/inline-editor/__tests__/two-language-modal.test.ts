@@ -8,9 +8,11 @@ import {
   shouldShowCandidatesPanel,
 } from "../text-edit-modal";
 import {
+  CANDIDATES_SINGLELINE_VIEW_MODE_STORAGE_KEY,
   CANDIDATES_VIEW_MODE_STORAGE_KEY,
   readStoredCandidatesViewMode,
   resolveCandidateLabel,
+  writeStoredCandidatesViewMode,
 } from "../translation-candidates-panel";
 import { saveTextFieldAction } from "../../../actions/fields";
 import { prisma } from "@cms/db";
@@ -1035,9 +1037,42 @@ describe("Phase 3: Two-Language TextEditModal and Independent Persistence", () =
       );
     });
 
-    it("16. readStoredCandidatesViewMode defaults to arrows in non-browser/empty environments", () => {
+    it("16. readStoredCandidatesViewMode uses separate keys and defaults (list for singleline, arrows for multiline/richtext)", () => {
       assert.strictEqual(CANDIDATES_VIEW_MODE_STORAGE_KEY, "cms_ai_candidates_view_mode");
+      assert.strictEqual(
+        CANDIDATES_SINGLELINE_VIEW_MODE_STORAGE_KEY,
+        "cms_ai_candidates_view_mode_singleline"
+      );
       assert.strictEqual(readStoredCandidatesViewMode(), "arrows");
+      assert.strictEqual(readStoredCandidatesViewMode("multiline"), "arrows");
+      assert.strictEqual(readStoredCandidatesViewMode("richtext"), "arrows");
+      assert.strictEqual(readStoredCandidatesViewMode("singleline"), "list");
+
+      const store = new Map<string, string>();
+      const prevWindow = (globalThis as { window?: unknown }).window;
+      (globalThis as { window?: unknown }).window = {
+        localStorage: {
+          getItem: (k: string) => store.get(k) ?? null,
+          setItem: (k: string, v: string) => {
+            store.set(k, v);
+          },
+        },
+      };
+      try {
+        writeStoredCandidatesViewMode("arrows", "singleline");
+        writeStoredCandidatesViewMode("list", "richtext");
+        assert.strictEqual(readStoredCandidatesViewMode("singleline"), "arrows");
+        assert.strictEqual(readStoredCandidatesViewMode("richtext"), "list");
+        assert.strictEqual(readStoredCandidatesViewMode("multiline"), "list");
+        assert.strictEqual(store.get(CANDIDATES_SINGLELINE_VIEW_MODE_STORAGE_KEY), "arrows");
+        assert.strictEqual(store.get(CANDIDATES_VIEW_MODE_STORAGE_KEY), "list");
+      } finally {
+        if (prevWindow === undefined) {
+          delete (globalThis as { window?: unknown }).window;
+        } else {
+          (globalThis as { window?: unknown }).window = prevWindow;
+        }
+      }
     });
   });
 });

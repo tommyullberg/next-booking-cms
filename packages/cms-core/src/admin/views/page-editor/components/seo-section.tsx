@@ -18,6 +18,13 @@ import {
 } from "../types";
 import { CharacterCounter, getLanguageGridClass } from "../utils";
 import { FieldLayoutToggle } from "./field-layout-toggle";
+import { cn } from "@cms/utils/cn";
+import {
+  AiFieldSuggestionsPopover,
+  AiFieldTranslateButton,
+  AiTranslateMissingButton,
+  type StructuredFieldTranslator,
+} from "../../../components/ai-field-translator";
 
 export interface SeoSectionProps {
   primaryMetaTitleId: string;
@@ -38,6 +45,9 @@ export interface SeoSectionProps {
     field: "metaTitle" | "metaDescription",
     value: string
   ) => void;
+  titleSuffix?: string;
+  aiEnabled?: boolean;
+  translator?: StructuredFieldTranslator;
 }
 
 export function SeoSection({
@@ -55,6 +65,9 @@ export function SeoSection({
   setPrimaryMetaDesc,
   translations,
   updateTranslation,
+  titleSuffix,
+  aiEnabled = false,
+  translator,
 }: SeoSectionProps) {
   const t = useTranslations("pageEditor");
 
@@ -74,15 +87,46 @@ export function SeoSection({
       {/* Meta-titel */}
       <div className="space-y-2.5">
         <div className="flex items-center justify-between gap-2">
-          <Label
-            htmlFor={primaryMetaTitleId}
-            className="block text-xs font-medium text-slate-300"
-          >
-            {adminLanguage === "sv" ? "Meta-titel" : "Meta Title"}
-          </Label>
-          <div className="flex items-center gap-3">
+          <div className="flex flex-wrap items-center gap-2">
+            <Label
+              htmlFor={primaryMetaTitleId}
+              className="block text-xs font-medium text-slate-300"
+            >
+              {adminLanguage === "sv" ? "Meta-titel" : "Meta Title"}
+            </Label>
+            {titleSuffix && titleSuffix.trim() && (
+              <span className="rounded bg-slate-900 border border-slate-800 px-1.5 py-0.5 text-[10px] font-mono text-slate-400">
+                {adminLanguage === "sv" ? "Auto-suffix:" : "Auto suffix:"}{" "}
+                <span className="text-sky-300">&quot;{titleSuffix}&quot;</span>
+              </span>
+            )}
+          </div>
+          <div className="flex items-center gap-2.5 flex-wrap justify-end">
             {(fieldLayouts.metaTitle === "stacked" || pageActiveLanguages.length < 2) && (
               <CharacterCounter current={primaryMetaTitle.length} limit={60} />
+            )}
+            {translator && secondaryActiveLocales.length > 0 && (
+              <AiTranslateMissingButton
+                aiEnabled={aiEnabled}
+                sourceEmpty={!primaryMetaTitle.trim()}
+                hasMissingTargets={secondaryActiveLocales.some(
+                  (loc) => !(translations[loc]?.metaTitle || "").trim()
+                )}
+                sourceLang={defaultLanguage}
+                adminLanguage={adminLanguage}
+                isLoading={translator.batchLoadingGroup === "meta-title"}
+                onClick={() =>
+                  translator.translateMissing({
+                    groupKey: "meta-title",
+                    sourceText: primaryMetaTitle,
+                    sourceLang: defaultLanguage,
+                    targetLocales: secondaryActiveLocales,
+                    fieldContext: "meta-title",
+                    isEmpty: (loc) => !(translations[loc]?.metaTitle || "").trim(),
+                    onApply: (loc, val) => updateTranslation(loc, "metaTitle", val),
+                  })
+                }
+              />
             )}
             {pageActiveLanguages.length >= 2 && (
               <FieldLayoutToggle
@@ -137,6 +181,7 @@ export function SeoSection({
           {secondaryActiveLocales.map((loc) => {
             const meta = LANGUAGE_META[loc] || getLanguageMeta(loc);
             const val = translations[loc]?.metaTitle || "";
+            const aiKey = `page:meta-title:${loc}`;
             return (
               <div key={loc} className="space-y-1">
                 <div className="flex items-center justify-end pr-1">
@@ -159,13 +204,67 @@ export function SeoSection({
                         ? `Meta-titel på ${meta.label}...`
                         : `Meta title in ${meta.label}...`
                     }
-                    className="h-auto border-0 bg-transparent px-3.5 py-2 text-xs text-white placeholder:text-slate-500 focus-visible:ring-0 focus-visible:ring-offset-0"
+                    className="h-auto flex-1 min-w-0 border-0 bg-transparent px-3.5 py-2 text-xs text-white placeholder:text-slate-500 focus-visible:ring-0 focus-visible:ring-offset-0"
                   />
+                  {translator && (
+                    <AiFieldTranslateButton
+                      aiEnabled={aiEnabled}
+                      sourceEmpty={!primaryMetaTitle.trim()}
+                      sourceLang={defaultLanguage}
+                      targetLang={loc}
+                      adminLanguage={adminLanguage}
+                      fieldLabel={meta.label}
+                      isLoading={translator.loadingKey === aiKey}
+                      isActive={translator.popover?.key === aiKey}
+                      onClick={() => {
+                        if (translator.popover?.key === aiKey) {
+                          translator.dismissPopover();
+                          return;
+                        }
+                        translator.translateSingle({
+                          key: aiKey,
+                          text: primaryMetaTitle,
+                          sourceLang: defaultLanguage,
+                          targetLang: loc,
+                          fieldContext: "meta-title",
+                        });
+                      }}
+                    />
+                  )}
                 </div>
+                {translator && (
+                  <AiFieldSuggestionsPopover
+                    popover={translator.popover}
+                    errorState={translator.errorState}
+                    fieldKey={aiKey}
+                    adminLanguage={adminLanguage}
+                    multiline={false}
+                    charLimit={60}
+                    hasExistingValue={val.trim().length > 0}
+                    onApply={(nextVal) => {
+                      updateTranslation(loc, "metaTitle", nextVal);
+                      translator.dismissPopover();
+                    }}
+                    onDismiss={translator.dismissPopover}
+                    onRetry={(payload) => translator.translateSingle(payload)}
+                  />
+                )}
               </div>
             );
           })}
         </div>
+        {translator?.batchFeedback["meta-title"] && (
+          <p
+            className={cn(
+              "text-[11px]",
+              translator.batchFeedback["meta-title"].type === "error"
+                ? "text-rose-400"
+                : "text-emerald-400"
+            )}
+          >
+            {translator.batchFeedback["meta-title"].message}
+          </p>
+        )}
       </div>
 
       {/* Meta-beskrivning */}
@@ -177,9 +276,34 @@ export function SeoSection({
           >
             {adminLanguage === "sv" ? "Meta-beskrivning" : "Meta Description"}
           </Label>
-          <div className="flex items-center gap-3">
+          <div className="flex items-center gap-2.5 flex-wrap justify-end">
             {fieldLayouts.metaDescription === "stacked" && (
               <CharacterCounter current={primaryMetaDesc.length} limit={160} />
+            )}
+            {translator && secondaryActiveLocales.length > 0 && (
+              <AiTranslateMissingButton
+                aiEnabled={aiEnabled}
+                sourceEmpty={!primaryMetaDesc.trim()}
+                hasMissingTargets={secondaryActiveLocales.some(
+                  (loc) => !(translations[loc]?.metaDescription || "").trim()
+                )}
+                sourceLang={defaultLanguage}
+                adminLanguage={adminLanguage}
+                isLoading={translator.batchLoadingGroup === "meta-description"}
+                onClick={() =>
+                  translator.translateMissing({
+                    groupKey: "meta-description",
+                    sourceText: primaryMetaDesc,
+                    sourceLang: defaultLanguage,
+                    targetLocales: secondaryActiveLocales,
+                    fieldContext: "meta-description",
+                    isEmpty: (loc) =>
+                      !(translations[loc]?.metaDescription || "").trim(),
+                    onApply: (loc, val) =>
+                      updateTranslation(loc, "metaDescription", val),
+                  })
+                }
+              />
             )}
             <FieldLayoutToggle
               field="metaDescription"
@@ -232,6 +356,7 @@ export function SeoSection({
           {secondaryActiveLocales.map((loc) => {
             const meta = LANGUAGE_META[loc] || getLanguageMeta(loc);
             const val = translations[loc]?.metaDescription || "";
+            const aiKey = `page:meta-desc:${loc}`;
             return (
               <div key={loc} className="space-y-1">
                 <div className="flex items-center justify-end pr-1">
@@ -254,13 +379,68 @@ export function SeoSection({
                         ? `Sammanfattning på ${meta.label}...`
                         : `Summary in ${meta.label}...`
                     }
-                    className="min-h-[52px] border-0 bg-transparent px-3.5 py-2 text-xs text-white placeholder:text-slate-500 focus-visible:ring-0 focus-visible:ring-offset-0 resize-y"
+                    className="min-h-[52px] flex-1 min-w-0 border-0 bg-transparent px-3.5 py-2 text-xs text-white placeholder:text-slate-500 focus-visible:ring-0 focus-visible:ring-offset-0 resize-y"
                   />
+                  {translator && (
+                    <AiFieldTranslateButton
+                      aiEnabled={aiEnabled}
+                      sourceEmpty={!primaryMetaDesc.trim()}
+                      sourceLang={defaultLanguage}
+                      targetLang={loc}
+                      adminLanguage={adminLanguage}
+                      fieldLabel={meta.label}
+                      multiline={true}
+                      isLoading={translator.loadingKey === aiKey}
+                      isActive={translator.popover?.key === aiKey}
+                      onClick={() => {
+                        if (translator.popover?.key === aiKey) {
+                          translator.dismissPopover();
+                          return;
+                        }
+                        translator.translateSingle({
+                          key: aiKey,
+                          text: primaryMetaDesc,
+                          sourceLang: defaultLanguage,
+                          targetLang: loc,
+                          fieldContext: "meta-description",
+                        });
+                      }}
+                    />
+                  )}
                 </div>
+                {translator && (
+                  <AiFieldSuggestionsPopover
+                    popover={translator.popover}
+                    errorState={translator.errorState}
+                    fieldKey={aiKey}
+                    adminLanguage={adminLanguage}
+                    multiline={true}
+                    charLimit={160}
+                    hasExistingValue={val.trim().length > 0}
+                    onApply={(nextVal) => {
+                      updateTranslation(loc, "metaDescription", nextVal);
+                      translator.dismissPopover();
+                    }}
+                    onDismiss={translator.dismissPopover}
+                    onRetry={(payload) => translator.translateSingle(payload)}
+                  />
+                )}
               </div>
             );
           })}
         </div>
+        {translator?.batchFeedback["meta-description"] && (
+          <p
+            className={cn(
+              "text-[11px]",
+              translator.batchFeedback["meta-description"].type === "error"
+                ? "text-rose-400"
+                : "text-emerald-400"
+            )}
+          >
+            {translator.batchFeedback["meta-description"].message}
+          </p>
+        )}
       </div>
     </div>
   );

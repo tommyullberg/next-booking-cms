@@ -1,6 +1,14 @@
 import { sanitizeRichTextHtml } from "@cms/components/rich-text/sanitizer";
-import { isTimeoutError, redactSecret, resolveTimeoutMs } from "./prompt-utils";
 import {
+  isTimeoutError,
+  postProcessTranslationCandidates,
+  redactSecret,
+  resolveTimeoutMs,
+} from "./prompt-utils";
+import {
+  BatchTranslationItem,
+  BatchTranslationRequest,
+  BatchTranslationResponse,
   TranslationAdapter,
   TranslationFormat,
   TranslationRequest,
@@ -148,6 +156,130 @@ export class DeepLTranslationAdapter implements TranslationAdapter {
       return {
         translatedText: req.text,
         candidates: [],
+        provider: this.provider,
+        model,
+        success: false,
+        timedOut: isTimeoutError(err),
+        error: redactSecret(message, apiKey),
+      };
+    }
+  }
+
+  async translateBatch(
+    req: BatchTranslationRequest,
+    options: {
+      apiKey: string;
+      model?: string;
+      timeoutMs?: number;
+      fetchFn?: typeof fetch;
+    }
+  ): Promise<BatchTranslationResponse> {
+    const apiKey = options.apiKey?.trim();
+    const model = options.model?.trim() || DEFAULT_DEEPL_MODEL;
+    const timeoutMs = resolveTimeoutMs(options.timeoutMs);
+    const fetchFn = options.fetchFn ?? fetch;
+
+    if (!apiKey) {
+      return {
+        translations: {},
+        provider: this.provider,
+        model,
+        success: false,
+        error: "DeepL API key is not configured.",
+      };
+    }
+
+    const endpoint = apiKey.endsWith(":fx")
+      ? "https://api-free.deepl.com/v2/translate"
+      : "https://api.deepl.com/v2/translate";
+    const sourceLang =
+      DEEPL_SOURCE_LANG_MAP[req.sourceLang.trim().toLowerCase()] ||
+      req.sourceLang.trim().toUpperCase();
+
+    const grouped = new Map<string, BatchTranslationItem[]>();
+    for (const item of req.items) {
+      const key = item.targetLang.trim().toLowerCase();
+      const bucket = grouped.get(key) || [];
+      bucket.push(item);
+      grouped.set(key, bucket);
+    }
+
+    const translations: Record<string, string> = {};
+
+    try {
+      for (const [normTarget, items] of grouped.entries()) {
+        const targetLang =
+          DEEPL_TARGET_LANG_MAP[normTarget] || normTarget.toUpperCase();
+        const payload: Record<string, unknown> = {
+          text: items.map((i) => i.text),
+          source_lang: sourceLang,
+          target_lang: targetLang,
+        };
+        if (model === "quality_optimized" || model === "latency_optimized") {
+          payload.model_type = model;
+        }
+
+        const response = await fetchFn(endpoint, {
+          method: "POST",
+          headers: {
+            "Content-Type": "application/json",
+            Authorization: `DeepL-Auth-Key ${apiKey}`,
+          },
+          body: JSON.stringify(payload),
+          signal: AbortSignal.timeout(timeoutMs),
+        });
+
+        if (!response.ok) {
+          const errorText = await response.text().catch(() => "");
+          const details = errorText ? `: ${errorText.slice(0, 300)}` : "";
+          return {
+            translations,
+            provider: this.provider,
+            model,
+            success: false,
+            error: redactSecret(
+              `DeepL API error (${response.status})${details}`,
+              apiKey
+            ),
+          };
+        }
+
+        const data = (await response.json()) as DeepLTranslateResponse;
+        const rows = data.translations || [];
+        items.forEach((item, idx) => {
+          const raw = (rows[idx]?.text ?? "").trim();
+          if (!raw) return;
+          const processed = postProcessTranslationCandidates(
+            [{ text: raw }],
+            item.fieldContext || "general"
+          );
+          if (processed[0]?.text) {
+            translations[item.id] = processed[0].text;
+          }
+        });
+      }
+
+      if (Object.keys(translations).length === 0) {
+        return {
+          translations: {},
+          provider: this.provider,
+          model,
+          success: false,
+          error: "Empty batch translation response received from DeepL.",
+        };
+      }
+
+      return {
+        translations,
+        provider: this.provider,
+        model,
+        success: true,
+      };
+    } catch (err: unknown) {
+      const message =
+        err instanceof Error ? err.message : "Unknown error calling DeepL API";
+      return {
+        translations,
         provider: this.provider,
         model,
         success: false,

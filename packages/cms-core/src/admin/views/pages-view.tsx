@@ -1,11 +1,22 @@
 "use client";
 
 import React, { useState, useMemo, useId } from "react";
-import { useTranslations } from "next-intl";
+import { useLocale, useTranslations } from "next-intl";
 import { Plus, Edit3, Trash2, Search, Lock, ArrowUpDown, ArrowUp, ArrowDown } from "lucide-react";
 import { HOMEPAGE_ID, cleanSlugInput, validateSlugInput } from "@cms/utils/slug";
 import { CMSTemplateOption, DEFAULT_CMS_TEMPLATES, formatTemplateLabel } from "@cms/templates/types";
-import { LANGUAGE_META } from "@cms/constants/languages";
+import {
+  AdminLanguage,
+  LANGUAGE_META,
+  getLanguageMeta,
+} from "@cms/constants/languages";
+import {
+  AiFieldSuggestionsPopover,
+  AiFieldTranslateButton,
+  AiTranslateMissingButton,
+  useAiTranslationAvailability,
+  useStructuredFieldTranslator,
+} from "../components/ai-field-translator";
 import {
   Badge,
   Button,
@@ -25,12 +36,64 @@ export interface PageListItem {
   id: number | string;
   page_title: string;
   slug: string;
+  slug_mode?: string;
   template_name: string;
   status: "NEW" | "PUBLISHED" | "ARCHIVED";
   created_date: string | Date;
+  active_languages?: string[] | null | unknown;
   section?: { id: string; name: string } | null;
   translations?: Array<{ locale: string; page_title?: string }>;
   _count?: { page_fields: number };
+}
+
+/**
+ * Resolves the active language codes to display in the Pages list table.
+ * Prefers page.active_languages so newly enabled or disabled languages reflect
+ * accurately even before translation rows are created or removed.
+ */
+export function resolvePageListActiveLanguages(
+  page: Pick<PageListItem, "active_languages" | "translations">,
+  defaultLanguage: string,
+  siteActiveLanguages?: string[]
+): string[] {
+  const normalizedDefault = (defaultLanguage || "sv").trim().toLowerCase();
+  const normalizedSiteLangs =
+    Array.isArray(siteActiveLanguages) && siteActiveLanguages.length > 0
+      ? Array.from(
+          new Set(
+            siteActiveLanguages
+              .map((l) => l.trim().toLowerCase())
+              .filter(Boolean)
+          )
+        )
+      : null;
+
+  if (Array.isArray(page.active_languages)) {
+    const normalizedPageLangs = Array.from(
+      new Set(
+        page.active_languages
+          .filter((l): l is string => typeof l === "string")
+          .map((l) => l.trim().toLowerCase())
+          .filter(Boolean)
+      )
+    );
+    if (normalizedPageLangs.length > 0) {
+      if (normalizedSiteLangs) {
+        const filtered = normalizedPageLangs.filter((l) =>
+          normalizedSiteLangs.includes(l)
+        );
+        return filtered.length > 0 ? filtered : normalizedPageLangs;
+      }
+      return normalizedPageLangs;
+    }
+  }
+
+  const fallbackLocales = [
+    normalizedDefault,
+    ...(page.translations?.map((t) => t.locale.trim().toLowerCase()) || []),
+  ].filter(Boolean);
+
+  return Array.from(new Set(fallbackLocales));
 }
 
 export type PageSortField = "id" | "title" | "slug" | "section" | "template" | "status";
@@ -42,6 +105,9 @@ export interface PagesViewProps {
   availableTemplates?: CMSTemplateOption[];
   activeLanguages?: string[];
   activeLocales?: string[];
+  defaultLanguage?: string;
+  adminLanguage?: AdminLanguage;
+  aiTranslationEnabled?: boolean;
   onEditPage: (pageId: number | string) => void;
   onCreatePage: (data: {
     pageTitle: string;
@@ -59,13 +125,21 @@ export function PagesView({
   availableTemplates = DEFAULT_CMS_TEMPLATES,
   activeLanguages,
   activeLocales,
+  defaultLanguage = "sv",
+  adminLanguage,
+  aiTranslationEnabled: propAiTranslationEnabled,
   onEditPage,
   onCreatePage,
   onDeletePage,
 }: PagesViewProps) {
   const t = useTranslations("pages");
   const tCommon = useTranslations("common");
+  const intlLocale = useLocale();
+  const effectiveAdminLanguage: AdminLanguage =
+    adminLanguage ?? (intlLocale === "sv" ? "sv" : "en");
   const { confirm } = useConfirm();
+  const aiEnabled = useAiTranslationAvailability(propAiTranslationEnabled);
+  const translator = useStructuredFieldTranslator(effectiveAdminLanguage);
 
   const [search, setSearch] = useState("");
   const [isModalOpen, setIsModalOpen] = useState(false);
@@ -82,7 +156,7 @@ export function PagesView({
   const [sortDirection, setSortDirection] = useState<SortDirection>("asc");
 
   const effectiveLocales = activeLocales || activeLanguages || ["sv", "en"];
-  const secondaryLocales = effectiveLocales.filter((l) => l !== "sv");
+  const secondaryLocales = effectiveLocales.filter((l) => l !== defaultLanguage);
 
   const nextIdPreview = pages.reduce((max, p) => Math.max(max, Number(p.id) || 1001), 1001) + 1;
 
@@ -202,6 +276,8 @@ export function PagesView({
         sectionId: newSectionId || null,
         translations: translationPayload,
       });
+      translator.dismissPopover();
+      translator.clearFeedback("create-page-title");
       setIsModalOpen(false);
       setNewTitleSv("");
       setNewTranslations({});
@@ -373,16 +449,26 @@ export function PagesView({
                     </td>
                     <td className='py-3 px-4'>
                       <div className='flex items-center gap-1'>
-                        <span className='rounded bg-slate-800 px-1.5 py-0.5 cms-text-caption font-mono text-slate-300 uppercase'>
-                          SE
-                        </span>
-                        {page.translations?.map((t) => (
-                          <span
-                            key={t.locale}
-                            className='rounded bg-sky-500/10 border border-sky-500/20 px-1.5 py-0.5 cms-text-caption font-mono text-sky-400 uppercase'>
-                            {t.locale === "en" ? "GB" : t.locale}
-                          </span>
-                        ))}
+                        {resolvePageListActiveLanguages(
+                          page,
+                          defaultLanguage,
+                          effectiveLocales
+                        ).map((loc) => {
+                          const meta = LANGUAGE_META[loc] || getLanguageMeta(loc);
+                          const isDefault =
+                            loc === defaultLanguage.toLowerCase();
+                          return (
+                            <span
+                              key={loc}
+                              className={
+                                isDefault
+                                  ? "rounded bg-slate-800 px-1.5 py-0.5 cms-text-caption font-mono text-slate-300 uppercase"
+                                  : "rounded bg-sky-500/10 border border-sky-500/20 px-1.5 py-0.5 cms-text-caption font-mono text-sky-400 uppercase"
+                              }>
+                              {meta.code}
+                            </span>
+                          );
+                        })}
                       </div>
                     </td>
                     <td className='py-3 px-4 text-right' onClick={(e) => e.stopPropagation()}>
@@ -429,22 +515,62 @@ export function PagesView({
       </div>
 
       {/* Create Page Dialog */}
-      <Dialog open={isModalOpen} onOpenChange={setIsModalOpen}>
+      <Dialog
+        open={isModalOpen}
+        onOpenChange={(open) => {
+          setIsModalOpen(open);
+          if (!open) {
+            translator.dismissPopover();
+            translator.clearFeedback("create-page-title");
+          }
+        }}>
         <DialogContent variant='admin' size='sm'>
           <DialogHeader>
             <DialogTitle>{t("modal.createTitle")}</DialogTitle>
           </DialogHeader>
           <form onSubmit={handleCreate} className='space-y-4'>
-            <div>
-              <Label htmlFor={createTitleId} className='block text-xs font-medium text-slate-300 mb-1.5'>
-                {t("modal.titleLabel")}
-              </Label>
+            <div className='space-y-2'>
+              <div className='flex items-center justify-between gap-2'>
+                <Label htmlFor={createTitleId} className='block text-xs font-medium text-slate-300'>
+                  {t("modal.titleLabel")}
+                </Label>
+                {secondaryLocales.length > 0 && (
+                  <AiTranslateMissingButton
+                    aiEnabled={aiEnabled}
+                    sourceEmpty={!newTitleSv.trim()}
+                    hasMissingTargets={secondaryLocales.some(
+                      (loc) => !(newTranslations[loc] || "").trim()
+                    )}
+                    sourceLang={defaultLanguage}
+                    adminLanguage={effectiveAdminLanguage}
+                    isLoading={translator.batchLoadingGroup === "create-page-title"}
+                    onClick={() =>
+                      translator.translateMissing({
+                        groupKey: "create-page-title",
+                        sourceText: newTitleSv,
+                        sourceLang: defaultLanguage,
+                        targetLocales: secondaryLocales,
+                        fieldContext: "page-title",
+                        isEmpty: (loc) => !(newTranslations[loc] || "").trim(),
+                        onApply: (loc, value) =>
+                          setNewTranslations((prev) => ({
+                            ...prev,
+                            [loc]: value,
+                          })),
+                      })
+                    }
+                  />
+                )}
+              </div>
               <div className='space-y-2'>
-                {/* Primary Language (SE) */}
+                {/* Primary Language */}
                 <div className='flex items-center rounded-xl border border-admin-border bg-admin-field overflow-hidden focus-within:border-admin-accent transition'>
                   <span className='flex items-center gap-2 px-3 py-2 text-xs font-medium text-slate-400 bg-admin-surface-subtle border-r border-admin-border shrink-0 w-20'>
-                    <FlagIcon code='sv' size='sm' />
-                    <span className='cms-text-code'>{LANGUAGE_META.sv?.code || "SE"}</span>
+                    <FlagIcon code={defaultLanguage} size='sm' />
+                    <span className='cms-text-code'>
+                      {LANGUAGE_META[defaultLanguage]?.code ||
+                        defaultLanguage.toUpperCase()}
+                    </span>
                   </span>
                   <input
                     id={createTitleId}
@@ -465,31 +591,84 @@ export function PagesView({
                     label: loc,
                   };
                   const subTitleId = `${createTitleId}-${loc}`;
+                  const aiKey = `create-page:title:${loc}`;
+                  const currentVal = newTranslations[loc] || "";
                   return (
-                    <div
-                      key={loc}
-                      className='flex items-center rounded-xl border border-admin-border/80 bg-admin-field/80 overflow-hidden focus-within:border-admin-accent transition'>
-                      <span className='flex items-center gap-2 px-3 py-2 text-xs font-medium text-slate-400 bg-admin-surface-subtle border-r border-admin-border/80 shrink-0 w-20'>
-                        <FlagIcon code={loc} size='sm' />
-                        <span className='cms-text-code'>{meta.code}</span>
-                      </span>
-                      <input
-                        id={subTitleId}
-                        type='text'
-                        aria-label={`Page title in ${meta.label}`}
-                        value={newTranslations[loc] || ""}
-                        onChange={(e) =>
+                    <div key={loc} className='space-y-1'>
+                      <div className='flex items-center rounded-xl border border-admin-border/80 bg-admin-field/80 overflow-hidden focus-within:border-admin-accent transition'>
+                        <span className='flex items-center gap-2 px-3 py-2 text-xs font-medium text-slate-400 bg-admin-surface-subtle border-r border-admin-border/80 shrink-0 w-20'>
+                          <FlagIcon code={loc} size='sm' />
+                          <span className='cms-text-code'>{meta.code}</span>
+                        </span>
+                        <input
+                          id={subTitleId}
+                          type='text'
+                          aria-label={`Page title in ${meta.label}`}
+                          value={currentVal}
+                          onChange={(e) =>
+                            setNewTranslations((prev) => ({
+                              ...prev,
+                              [loc]: e.target.value,
+                            }))
+                          }
+                          placeholder={`Page title in ${meta.label}...`}
+                          className='flex-1 min-w-0 bg-transparent px-3 py-2 text-xs text-white placeholder-slate-500 focus:outline-none'
+                        />
+                        <AiFieldTranslateButton
+                          aiEnabled={aiEnabled}
+                          sourceEmpty={!newTitleSv.trim()}
+                          sourceLang={defaultLanguage}
+                          targetLang={loc}
+                          adminLanguage={effectiveAdminLanguage}
+                          fieldLabel={meta.label}
+                          isLoading={translator.loadingKey === aiKey}
+                          isActive={translator.popover?.key === aiKey}
+                          onClick={() => {
+                            if (translator.popover?.key === aiKey) {
+                              translator.dismissPopover();
+                              return;
+                            }
+                            translator.translateSingle({
+                              key: aiKey,
+                              text: newTitleSv,
+                              sourceLang: defaultLanguage,
+                              targetLang: loc,
+                              fieldContext: "page-title",
+                            });
+                          }}
+                        />
+                      </div>
+                      <AiFieldSuggestionsPopover
+                        popover={translator.popover}
+                        errorState={translator.errorState}
+                        fieldKey={aiKey}
+                        adminLanguage={effectiveAdminLanguage}
+                        multiline={false}
+                        hasExistingValue={currentVal.trim().length > 0}
+                        onApply={(val) => {
                           setNewTranslations((prev) => ({
                             ...prev,
-                            [loc]: e.target.value,
-                          }))
-                        }
-                        placeholder={`Page title in ${meta.label}...`}
-                        className='w-full bg-transparent px-3 py-2 text-xs text-white placeholder-slate-500 focus:outline-none'
+                            [loc]: val,
+                          }));
+                          translator.dismissPopover();
+                        }}
+                        onDismiss={translator.dismissPopover}
+                        onRetry={(payload) => translator.translateSingle(payload)}
                       />
                     </div>
                   );
                 })}
+                {translator.batchFeedback["create-page-title"] && (
+                  <p
+                    className={`text-[11px] ${
+                      translator.batchFeedback["create-page-title"].type === "error"
+                        ? "text-rose-400"
+                        : "text-emerald-400"
+                    }`}
+                  >
+                    {translator.batchFeedback["create-page-title"].message}
+                  </p>
+                )}
               </div>
             </div>
 

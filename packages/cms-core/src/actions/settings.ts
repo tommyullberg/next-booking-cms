@@ -40,6 +40,7 @@ export async function getCmsSettingsAction(): Promise<CmsSettingsData> {
             "default_language",
             "default_language_url_prefix",
             "admin_language",
+            "title_suffix",
             "gallery_settings",
             "booking_settings",
             "language_switcher_settings",
@@ -53,6 +54,7 @@ export async function getCmsSettingsAction(): Promise<CmsSettingsData> {
     const defaultLangRow = rows.find((r) => r.setting_key === "default_language");
     const prefixRow = rows.find((r) => r.setting_key === "default_language_url_prefix");
     const adminLangRow = rows.find((r) => r.setting_key === "admin_language");
+    const titleSuffixRow = rows.find((r) => r.setting_key === "title_suffix");
     const galleryRow = rows.find((r) => r.setting_key === "gallery_settings");
     const bookingRow = rows.find((r) => r.setting_key === "booking_settings");
     const switcherRow = rows.find((r) => r.setting_key === "language_switcher_settings");
@@ -98,6 +100,10 @@ export async function getCmsSettingsAction(): Promise<CmsSettingsData> {
 
     const adminLanguage: "en" | "sv" =
       adminLangRow?.setting_value === "sv" ? "sv" : "en";
+    const titleSuffix =
+      typeof titleSuffixRow?.setting_value === "string"
+        ? titleSuffixRow.setting_value
+        : "";
 
     let gallerySettings: GallerySettings = { ...DEFAULT_GALLERY_SETTINGS };
     if (galleryRow?.setting_value) {
@@ -236,6 +242,7 @@ export async function getCmsSettingsAction(): Promise<CmsSettingsData> {
       defaultLanguage,
       defaultLanguageUrlPrefix,
       adminLanguage,
+      titleSuffix,
       gallerySettings,
       bookingSettings,
       languageSwitcherSettings,
@@ -347,6 +354,20 @@ export async function saveCmsSettingsAction(
     } catch {
       // Ignore outside request context
     }
+  }
+
+  if (data.titleSuffix !== undefined) {
+    const sanitizedSuffix = String(data.titleSuffix)
+      .replace(/[\r\n\t]+/g, " ")
+      .slice(0, 120);
+    await prisma.setting.upsert({
+      where: { setting_key: "title_suffix" },
+      update: { setting_value: sanitizedSuffix },
+      create: {
+        setting_key: "title_suffix",
+        setting_value: sanitizedSuffix,
+      },
+    });
   }
 
   if (data.gallerySettings) {

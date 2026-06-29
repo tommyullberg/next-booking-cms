@@ -34,19 +34,29 @@ import {
 } from "@cms/actions/media";
 import {
   DEFAULT_AI_REQUEST_TIMEOUT_MS,
+  MAX_BATCH_TOTAL_CHARS,
+  MAX_BATCH_TRANSLATION_ITEMS,
+  MAX_CONTEXT_HINT_LENGTH,
   appendAiTranslationLog,
   clearAiTranslationLogs,
   getAiProviderModels,
   getAiTranslationAdminSettings,
   getAiTranslationLogs,
+  isTranslationFieldContext,
   isValidAiProvider,
   localizeInternalLinksInHtml,
   resolveAiTranslationRuntimeConfig,
   resolveTimeoutMs,
   saveAiTranslationSettings,
+  translateBatch,
   translateText,
 } from "@cms/ai";
-import type { AiTranslationProvider, TranslationFormat } from "@cms/ai";
+import type {
+  AiTranslationProvider,
+  BatchTranslationItem,
+  TranslationFieldContext,
+  TranslationFormat,
+} from "@cms/ai";
 import {
   getPageByIdAction,
   savePageAction,
@@ -355,6 +365,230 @@ async function requireStrictAdminAuth(req: NextRequest): Promise<
   return { authorized: true, identity: auth.identity, role: auth.role! };
 }
 
+export async function handleTranslateBatch(req: NextRequest) {
+  const auth = await verifyAdminAuth(req);
+  if (!auth.authorized) {
+    return NextResponse.json(
+      {
+        success: false,
+        error: auth.status === 403 ? "Forbidden" : "Unauthorized",
+      },
+      { status: auth.status || 401, headers: NO_CACHE_HEADERS }
+    );
+  }
+
+  let body: Record<string, unknown>;
+  try {
+    const parsed: unknown = await req.json();
+    if (!parsed || typeof parsed !== "object" || Array.isArray(parsed)) {
+      return NextResponse.json(
+        { success: false, error: "Invalid request body." },
+        { status: 400, headers: NO_CACHE_HEADERS }
+      );
+    }
+    body = parsed as Record<string, unknown>;
+  } catch {
+    return NextResponse.json(
+      { success: false, error: "Invalid JSON request body." },
+      { status: 400, headers: NO_CACHE_HEADERS }
+    );
+  }
+
+  const sourceLang =
+    typeof body.sourceLang === "string"
+      ? body.sourceLang.trim().toLowerCase()
+      : "";
+  if (!SUPPORTED_TRANSLATION_LOCALES.has(sourceLang)) {
+    return NextResponse.json(
+      { success: false, error: "Unsupported sourceLang locale." },
+      { status: 400, headers: NO_CACHE_HEADERS }
+    );
+  }
+
+  if (!Array.isArray(body.items) || body.items.length === 0) {
+    return NextResponse.json(
+      { success: false, error: "items must be a non-empty array." },
+      { status: 400, headers: NO_CACHE_HEADERS }
+    );
+  }
+
+  if (body.items.length > MAX_BATCH_TRANSLATION_ITEMS) {
+    return NextResponse.json(
+      {
+        success: false,
+        error: `Batch exceeds maximum of ${MAX_BATCH_TRANSLATION_ITEMS} items.`,
+      },
+      { status: 400, headers: NO_CACHE_HEADERS }
+    );
+  }
+
+  const items: BatchTranslationItem[] = [];
+  const seenIds = new Set<string>();
+  const targetLangSet = new Set<string>();
+  let totalChars = 0;
+
+  for (const rawItem of body.items) {
+    if (!rawItem || typeof rawItem !== "object" || Array.isArray(rawItem)) {
+      return NextResponse.json(
+        { success: false, error: "Each batch item must be an object." },
+        { status: 400, headers: NO_CACHE_HEADERS }
+      );
+    }
+    const rec = rawItem as Record<string, unknown>;
+    const id = typeof rec.id === "string" ? rec.id.trim() : "";
+    if (!id || seenIds.has(id)) {
+      return NextResponse.json(
+        { success: false, error: "Each batch item must have a unique non-empty id." },
+        { status: 400, headers: NO_CACHE_HEADERS }
+      );
+    }
+    seenIds.add(id);
+
+    const text = typeof rec.text === "string" ? rec.text.trim() : "";
+    if (!text || text.length > 5000) {
+      return NextResponse.json(
+        {
+          success: false,
+          error: `Batch item "${id}" must have non-empty text up to 5000 characters.`,
+        },
+        { status: 400, headers: NO_CACHE_HEADERS }
+      );
+    }
+    totalChars += text.length;
+
+    const targetLang =
+      typeof rec.targetLang === "string"
+        ? rec.targetLang.trim().toLowerCase()
+        : "";
+    if (!SUPPORTED_TRANSLATION_LOCALES.has(targetLang)) {
+      return NextResponse.json(
+        {
+          success: false,
+          error: `Batch item "${id}" has unsupported targetLang locale.`,
+        },
+        { status: 400, headers: NO_CACHE_HEADERS }
+      );
+    }
+    targetLangSet.add(targetLang);
+
+    let fieldContext: TranslationFieldContext | undefined;
+    if (rec.fieldContext !== undefined) {
+      if (!isTranslationFieldContext(rec.fieldContext)) {
+        return NextResponse.json(
+          {
+            success: false,
+            error: `Batch item "${id}" has invalid fieldContext.`,
+          },
+          { status: 400, headers: NO_CACHE_HEADERS }
+        );
+      }
+      fieldContext = rec.fieldContext;
+    }
+
+    let contextHint: string | undefined;
+    if (rec.contextHint !== undefined) {
+      if (
+        typeof rec.contextHint !== "string" ||
+        rec.contextHint.length > MAX_CONTEXT_HINT_LENGTH
+      ) {
+        return NextResponse.json(
+          {
+            success: false,
+            error: `Batch item "${id}" has invalid contextHint (max ${MAX_CONTEXT_HINT_LENGTH} chars).`,
+          },
+          { status: 400, headers: NO_CACHE_HEADERS }
+        );
+      }
+      const trimmedHint = rec.contextHint.trim();
+      if (trimmedHint) {
+        contextHint = trimmedHint;
+      }
+    }
+
+    items.push({ id, text, targetLang, fieldContext, ...(contextHint ? { contextHint } : {}) });
+  }
+
+  if (totalChars > MAX_BATCH_TOTAL_CHARS) {
+    return NextResponse.json(
+      {
+        success: false,
+        error: `Batch exceeds maximum total length of ${MAX_BATCH_TOTAL_CHARS} characters.`,
+      },
+      { status: 400, headers: NO_CACHE_HEADERS }
+    );
+  }
+
+  try {
+    const config = await resolveAiTranslationRuntimeConfig({ variantCount: 1 });
+    if (!config.enabled) {
+      return NextResponse.json(
+        {
+          success: false,
+          error: "AI translation is disabled in CMS Settings.",
+        },
+        { status: 503, headers: NO_CACHE_HEADERS }
+      );
+    }
+    if (!config.apiKey) {
+      return NextResponse.json(
+        {
+          success: false,
+          error:
+            "No API key configured for the selected AI translation provider.",
+        },
+        { status: 503, headers: NO_CACHE_HEADERS }
+      );
+    }
+
+    const startedAt = Date.now();
+    const result = await translateBatch({ sourceLang, items }, config);
+    const durationMs = Date.now() - startedAt;
+    const failureStatus = result.timedOut ? 504 : 502;
+
+    await appendAiTranslationLog({
+      type: "translation",
+      success: result.success,
+      provider: result.provider,
+      model: result.model || config.model || "unknown",
+      httpStatus: result.success ? 200 : failureStatus,
+      durationMs,
+      sourceLang,
+      targetLang: Array.from(targetLangSet).join(","),
+      ...(result.success
+        ? {}
+        : { error: result.error || "Batch translation provider error." }),
+    });
+
+    if (!result.success) {
+      return NextResponse.json(
+        {
+          success: false,
+          error: result.error || "Batch translation provider error.",
+          timedOut: Boolean(result.timedOut),
+        },
+        { status: failureStatus, headers: NO_CACHE_HEADERS }
+      );
+    }
+
+    return NextResponse.json(
+      {
+        success: true,
+        translations: result.translations,
+        provider: result.provider,
+        model: result.model,
+      },
+      { headers: NO_CACHE_HEADERS }
+    );
+  } catch (err: unknown) {
+    const message =
+      err instanceof Error ? err.message : "Batch translation failed.";
+    return NextResponse.json(
+      { success: false, error: message },
+      { status: 500, headers: NO_CACHE_HEADERS }
+    );
+  }
+}
+
 export async function handleTranslate(req: NextRequest) {
   const auth = await verifyAdminAuth(req);
   if (!auth.authorized) {
@@ -430,6 +664,50 @@ export async function handleTranslate(req: NextRequest) {
     format = body.format;
   }
 
+  let fieldContext: import("@cms/ai").TranslationFieldContext | undefined;
+  if (body.fieldContext !== undefined) {
+    if (!isTranslationFieldContext(body.fieldContext)) {
+      return NextResponse.json(
+        {
+          success: false,
+          error: "Invalid fieldContext value.",
+        },
+        { status: 400, headers: NO_CACHE_HEADERS }
+      );
+    }
+    fieldContext = body.fieldContext;
+  }
+
+  if (fieldContext && fieldContext !== "general" && format === "richtext") {
+    return NextResponse.json(
+      {
+        success: false,
+        error: "richtext format is not allowed for structured plain-text fields.",
+      },
+      { status: 400, headers: NO_CACHE_HEADERS }
+    );
+  }
+
+  let contextHint: string | undefined;
+  if (body.contextHint !== undefined) {
+    if (
+      typeof body.contextHint !== "string" ||
+      body.contextHint.length > MAX_CONTEXT_HINT_LENGTH
+    ) {
+      return NextResponse.json(
+        {
+          success: false,
+          error: `contextHint must be a string up to ${MAX_CONTEXT_HINT_LENGTH} characters.`,
+        },
+        { status: 400, headers: NO_CACHE_HEADERS }
+      );
+    }
+    const trimmedHint = body.contextHint.trim();
+    if (trimmedHint) {
+      contextHint = trimmedHint;
+    }
+  }
+
   let requestedVariantCount: 1 | 3 | undefined;
   if (body.variantCount !== undefined) {
     if (body.variantCount !== 1 && body.variantCount !== 3) {
@@ -474,6 +752,8 @@ export async function handleTranslate(req: NextRequest) {
         sourceLang,
         targetLang,
         format,
+        fieldContext,
+        ...(contextHint ? { contextHint } : {}),
         variantCount: config.variantCount,
       },
       config
@@ -600,6 +880,9 @@ export async function handleCmsApiRoute(
     }
     if (path === "translate") {
       return handleTranslate(req);
+    }
+    if (path === "translate/batch") {
+      return handleTranslateBatch(req);
     }
     if (path === "ai/settings") {
       const adminAuth = await requireStrictAdminAuth(req);

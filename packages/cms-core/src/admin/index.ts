@@ -21,3 +21,4 @@ export * from "./views/discrepancies-view";
 export * from "./views/media-view";
 export * from "./views/mail-templates-view";
 export * from "./views/login-view";
+export * from "./components/ai-field-translator";
